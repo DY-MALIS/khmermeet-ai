@@ -263,9 +263,14 @@ export function RecordingPanel() {
     // A remembered microphone that is no longer connected (the Bluetooth
     // headset is off, say) must fall back to the default rather than making
     // start() fail on an exact deviceId that cannot be satisfied.
-    setSelectedDeviceId((current) =>
-      current && !inputs.some((device) => device.deviceId === current) ? "" : current
-    );
+    setSelectedDeviceId((current) => {
+      if (current && !inputs.some((device) => device.deviceId === current)) {
+        saveMicrophoneId("");
+        manuallySelectedMicRef.current = false;
+        return "";
+      }
+      return current;
+    });
     return inputs;
   }
 
@@ -1226,11 +1231,15 @@ export function RecordingPanel() {
                 ? text.recordingPaused
                 : text.startRecordingToTestMic}
           </p>
-          {state === "recording" && seconds >= 5 && micLevel < 0.12 ? (
+          {state === "recording" && seconds >= 5 && micLevel < 0.025 ? (
             <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs font-semibold text-amber-900">
-              {language === "km"
-                ? "សូមនិយាយជិតមីក្រូហ្វូន។ បើរបារសំឡេងនៅតែមិនផ្លាស់ទី សូមបញ្ឈប់ ហើយជ្រើសមីក្រូហ្វូន USB មុនថតម្ដងទៀត។"
-                : "Speak near the microphone. If the level bar stays still, stop and select the USB microphone before recording again."}
+              {isExternalMic(activeMicLabel) || isBluetoothDevice(activeMicLabel)
+                ? language === "km"
+                  ? "មិនទាន់មានសំឡេងចូលពីមីក្រូហ្វូនដែលបានភ្ជាប់ទេ។ សូមពិនិត្យការភ្ជាប់ ឬជ្រើសមីក្រូហ្វូនផ្សេង ហើយថតសាកម្ដងទៀត។"
+                  : "No sound is reaching the connected microphone. Check its connection or choose another microphone and try again."
+                : language === "km"
+                  ? "មិនទាន់មានសំឡេងចូលពីមីក្រូហ្វូនកុំព្យូទ័រទេ។ សូមនិយាយជិតវា ហើយពិនិត្យការអនុញ្ញាតមីក្រូហ្វូនក្នុង Browser និងការកំណត់សំឡេងក្នុង Windows។"
+                  : "No sound is reaching the computer microphone. Speak near it, then check browser microphone permission and Windows input settings."}
             </p>
           ) : null}
           {/* A phone cannot be inspected from a laptop. These are the numbers
