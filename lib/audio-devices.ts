@@ -27,7 +27,7 @@ export function isBluetoothDevice(label: string) {
 // "USB Audio Device" - nothing Bluetooth about the label at all. Marked
 // separately so they are easy to spot, never used to decide whether a
 // microphone exists.
-const EXTERNAL_MIC_LABEL_PATTERN = /\busb\b|wireless|lavalier|\bdji\b|\brode\b|\bboya\b|hollyland|saramonic|comica|synco|maono|fifine|external|receiver/i;
+const EXTERNAL_MIC_LABEL_PATTERN = /\busb(?:audio)?(?=\b|\d)|wireless|lavalier|\bdji\b|\brode\b|\bboya\b|hollyland|saramonic|comica|synco|maono|fifine|external|receiver/i;
 
 export function isExternalMic(label: string) {
   return EXTERNAL_MIC_LABEL_PATTERN.test(label);

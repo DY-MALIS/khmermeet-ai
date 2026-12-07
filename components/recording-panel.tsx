@@ -14,6 +14,7 @@ import {
   chooseNearbyBluetoothDevice,
   findInputForBluetoothName,
   isBluetoothDevice,
+  isExternalMic,
   isVirtualAliasDevice,
   listAudioInputs,
   supportsBluetoothChooser,
@@ -125,6 +126,7 @@ export function RecordingPanel() {
   const [title, setTitle] = useState("");
   const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState("");
+  const manuallySelectedMicRef = useRef(false);
   const [findingDevices, setFindingDevices] = useState(false);
   // null until "show connected" has been pressed; then the real microphones
   // found, so people can see their device listed instead of a guess.
@@ -326,6 +328,14 @@ export function RecordingPanel() {
       setDetectedMics(
         inputs.filter((device) => !isVirtualAliasDevice(device)).map((device, index) => describeAudioDevice(device, index))
       );
+      // A USB receiver commonly appears beside the laptop microphone. When
+      // there is exactly one external input, use it for the next recording.
+      const externalInputs = inputs.filter((device) => !isVirtualAliasDevice(device) && isExternalMic(device.label));
+      const currentInput = inputs.find((device) => device.deviceId === selectedDeviceId);
+      if (!manuallySelectedMicRef.current && externalInputs.length === 1 &&
+          (!currentInput || !isExternalMic(currentInput.label))) {
+        rememberMicrophone(externalInputs[0].deviceId, false);
+      }
     } catch (deviceError) {
       setError(describeMicError(deviceError, language));
     } finally {
@@ -339,8 +349,10 @@ export function RecordingPanel() {
   const selectedBluetoothLabel =
     selectedDevice?.label && isBluetoothDevice(selectedDevice.label) ? selectedDevice.label : "";
 
-  function rememberMicrophone(deviceId: string) {
+  function rememberMicrophone(deviceId: string, manual = true) {
+    if (manual) manuallySelectedMicRef.current = true;
     setSelectedDeviceId(deviceId);
+    setActiveMicLabel("");
     saveMicrophoneId(deviceId);
   }
 
@@ -356,14 +368,20 @@ export function RecordingPanel() {
     const attempts: MediaTrackConstraints[] = [buildAudioConstraints()];
     if (selectedDeviceId) {
       attempts.push({ deviceId: { exact: selectedDeviceId } });
-      attempts.push({ deviceId: selectedDeviceId });
+    } else {
+      attempts.push({});
     }
-    attempts.push({});
 
     let lastError: unknown;
     for (const audio of attempts) {
       try {
-        return await navigator.mediaDevices.getUserMedia({ audio });
+        const stream = await navigator.mediaDevices.getUserMedia({ audio });
+        const actualId = stream.getAudioTracks()[0]?.getSettings().deviceId;
+        if (selectedDeviceId && actualId && actualId !== selectedDeviceId) {
+          stream.getTracks().forEach((track) => track.stop());
+          throw new Error("The selected microphone was not opened. Reconnect it and choose it again.");
+        }
+        return stream;
       } catch (streamError) {
         lastError = streamError;
         // Relaxing constraints cannot turn a refused permission into a
@@ -375,6 +393,11 @@ export function RecordingPanel() {
           throw streamError;
         }
       }
+    }
+    if (selectedDeviceId) {
+      throw new Error(language === "km"
+        ? "មិនអាចបើកមីក្រូហ្វូនដែលបានជ្រើសបានទេ។ សូមភ្ជាប់វាឡើងវិញ ហើយជ្រើសម្ដងទៀត។"
+        : "The selected microphone could not be opened. Reconnect it and select it again.");
     }
     throw lastError;
   }
@@ -524,14 +547,13 @@ export function RecordingPanel() {
     stopMicMonitor();
     maxMicLevelRef.current = 0;
 
-    const data = new Uint8Array(new ArrayBuffer(analyser.fftSize));
-    const rawData = rawAnalyser ? new Uint8Array(new ArrayBuffer(rawAnalyser.fftSize)) : null;
-    const rmsOf = (node: AnalyserNode, into: Uint8Array<ArrayBuffer>) => {
-      node.getByteTimeDomainData(into);
+    const data = new Float32Array(new ArrayBuffer(analyser.fftSize * Float32Array.BYTES_PER_ELEMENT));
+    const rawData = rawAnalyser ? new Float32Array(new ArrayBuffer(rawAnalyser.fftSize * Float32Array.BYTES_PER_ELEMENT)) : null;
+    const rmsOf = (node: AnalyserNode, into: Float32Array<ArrayBuffer>) => {
+      node.getFloatTimeDomainData(into);
       let sum = 0;
       for (const value of into) {
-        const centered = (value - 128) / 128;
-        sum += centered * centered;
+        sum += value * value;
       }
       return Math.sqrt(sum / into.length);
     };
@@ -559,7 +581,10 @@ export function RecordingPanel() {
     void recordingAudioContextRef.current?.close().catch(() => undefined);
     const audioContext = new AudioContext();
     recordingAudioContextRef.current = audioContext;
-    await audioContext.resume().catch(() => undefined);
+    await audioContext.resume();
+    if (audioContext.state !== "running") {
+      throw new Error("Audio processing did not start.");
+    }
     const source = audioContext.createMediaStreamSource(microphoneStream);
     // Stands in for the automatic gain control the device may not be giving
     // us. A laptop usually grants it and arrives at a healthy level, so this
@@ -618,7 +643,10 @@ export function RecordingPanel() {
     void recordingAudioContextRef.current?.close().catch(() => undefined);
     const audioContext = new AudioContext();
     recordingAudioContextRef.current = audioContext;
-    await audioContext.resume().catch(() => undefined);
+    await audioContext.resume();
+    if (audioContext.state !== "running") {
+      throw new Error("Audio level monitoring did not start.");
+    }
     const source = audioContext.createMediaStreamSource(microphoneStream);
     const analyser = audioContext.createAnalyser();
     analyser.fftSize = 1024;
@@ -669,7 +697,7 @@ export function RecordingPanel() {
       streamRef.current = rawStream;
       let usedVoiceProcessing = false;
       let recordingStream = rawStream;
-      let analyser: AnalyserNode;
+      let analyser: AnalyserNode | undefined;
       let rawAnalyser: AnalyserNode | undefined;
       // Handing the device's own voice processing the job is the last resort,
       // not the first. On a phone it is never granted alongside the far-field
@@ -709,14 +737,16 @@ export function RecordingPanel() {
             usedVoiceProcessing = true;
           }
         }
-        analyser = await buildLevelAnalyserFallback(rawStream);
+        // A suspended AudioContext cannot feed MediaRecorder. Keep the
+        // microphone's own stream as the recording source on those browsers.
+        analyser = await buildLevelAnalyserFallback(rawStream).catch(() => undefined);
       }
       setVoiceProcessingActive(usedVoiceProcessing);
       streamRef.current = rawStream;
       setActiveMicLabel(track?.label || text.defaultMicrophone);
       await loadAudioDevices();
       setMicDiagnostics(describeMicTrack(track, Boolean(rawAnalyser), usedVoiceProcessing));
-      startMicMonitor(analyser, rawAnalyser);
+      if (analyser) startMicMonitor(analyser, rawAnalyser);
       const mimeType = getMimeType();
       const media = new MediaRecorder(recordingStream, getRecorderOptions(mimeType));
       chunks.current = [];
@@ -738,7 +768,7 @@ export function RecordingPanel() {
         // it - the preview player above lets them judge for themselves, and
         // a save that turns out fine beats a block that turns out wrong.
         const analysis = await analyzeRecordedAudio(blob);
-        if (maxMicLevelRef.current < silentInputThreshold) {
+        if (analyser && maxMicLevelRef.current < silentInputThreshold) {
           setQuietWarning(text.quietRecordingWarning);
         } else if (!("decodeError" in analysis) && analysis.peak < silentInputThreshold) {
           setQuietWarning(text.quietFileWarning);
@@ -797,7 +827,7 @@ export function RecordingPanel() {
       setState("recording");
       await requestRecordingWakeLock();
     } catch (error) {
-      setError(describeMicError(error, language));
+      setError(error instanceof Error && !(error instanceof DOMException) ? error.message : describeMicError(error, language));
     }
   }
 
@@ -1092,6 +1122,11 @@ export function RecordingPanel() {
           <p className="text-xs text-slate-500">
             {text.microphoneSetupHelp}
           </p>
+          {selectedDevice ? (
+            <p className="rounded-lg border border-leaf/30 bg-leaf/10 p-2 text-sm font-semibold text-ink">
+              {language === "km" ? "បានជ្រើសសម្រាប់ការថតបន្ទាប់៖ " : "Selected for the next recording: "}{selectedDevice.label || text.defaultMicrophone}
+            </p>
+          ) : null}
           {activeMicLabel && state !== "idle" ? (
             <p className="text-xs text-slate-500">
               {text.usingMicrophone}: {activeMicLabel}
@@ -1115,9 +1150,16 @@ export function RecordingPanel() {
           {detectedMics && detectedMics.length > 0 ? (
             <div className="rounded-lg border border-leaf/30 bg-leaf/10 p-3 text-xs leading-6 text-ink">
               <p className="font-semibold">{text.foundMicrophones.replace("{count}", String(detectedMics.length))}</p>
-              <ul className="ml-4 list-disc">
-                {detectedMics.map((name, index) => (
-                  <li key={`${name}-${index}`}>{name}</li>
+              <ul className="mt-2 space-y-2">
+                {audioDevices.filter((device) => !isVirtualAliasDevice(device)).map((device, index) => (
+                  <li className="flex items-center justify-between gap-2 rounded-md bg-white p-2" key={device.deviceId || index}>
+                    <span>{describeAudioDevice(device, index)}</span>
+                    <button className="shrink-0 rounded-md border border-leaf px-3 py-1 font-semibold text-leaf disabled:opacity-50"
+                      type="button" onClick={() => rememberMicrophone(device.deviceId)}
+                      disabled={state === "recording" || state === "paused" || selectedDeviceId === device.deviceId}>
+                      {selectedDeviceId === device.deviceId ? (language === "km" ? "បានជ្រើស" : "Selected") : (language === "km" ? "ជ្រើស" : "Select")}
+                    </button>
+                  </li>
                 ))}
               </ul>
               <p className="text-slate-500">
@@ -1168,22 +1210,29 @@ export function RecordingPanel() {
           <div className="h-10 rounded-lg border border-slate-200 bg-white p-1.5 shadow-inner">
             <div
               className={`h-full rounded-md transition-all duration-150 ${
-                state !== "recording" ? "bg-slate-200" : micLevel >= 0.025 ? "bg-leaf" : "bg-saffron"
+                state !== "recording" ? "bg-slate-200" : micLevel >= 0.12 ? "bg-leaf" : "bg-saffron"
               }`}
               style={{ width: state === "recording" ? `${Math.max(2, Math.round(micLevel * 100))}%` : "0%" }}
             />
           </div>
           <p className="text-xs text-slate-500">
             {state === "recording"
-              ? micLevel >= 0.025
+              ? micLevel >= 0.12
                 ? text.inputGood
-                : micLevel >= 0.008
+                : micLevel >= 0.025
                   ? text.inputWeak
                   : text.inputVeryWeak
               : state === "paused"
                 ? text.recordingPaused
                 : text.startRecordingToTestMic}
           </p>
+          {state === "recording" && seconds >= 5 && micLevel < 0.12 ? (
+            <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs font-semibold text-amber-900">
+              {language === "km"
+                ? "សូមនិយាយជិតមីក្រូហ្វូន។ បើរបារសំឡេងនៅតែមិនផ្លាស់ទី សូមបញ្ឈប់ ហើយជ្រើសមីក្រូហ្វូន USB មុនថតម្ដងទៀត។"
+                : "Speak near the microphone. If the level bar stays still, stop and select the USB microphone before recording again."}
+            </p>
+          ) : null}
           {/* A phone cannot be inspected from a laptop. These are the numbers
               the device itself reports, so a "it is quiet on my phone" report
               can be answered with measurements instead of guesses. The raw

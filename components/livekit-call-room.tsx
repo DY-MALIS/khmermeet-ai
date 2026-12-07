@@ -1012,6 +1012,19 @@ function LiveKitMeetingAgent({
   const monthlyRecordingLimitMsRef = useRef(MAX_MEETING_DURATION_MS);
   const cleanupRef = useRef<(() => void) | null>(null);
   const mixAudioContextRef = useRef<AudioContext | null>(null);
+  useEffect(() => {
+    if (!recording && !serverRecording) return;
+    const resumeMix = () => {
+      const context = mixAudioContextRef.current;
+      if (context?.state === "suspended") void context.resume().catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", resumeMix);
+    const timer = window.setInterval(resumeMix, 4000);
+    return () => {
+      document.removeEventListener("visibilitychange", resumeMix);
+      window.clearInterval(timer);
+    };
+  }, [recording, serverRecording]);
   const mixDestinationRef = useRef<MediaStreamAudioDestinationNode | null>(null);
   const mixInputRef = useRef<AudioNode | null>(null);
   const mixNodesRef = useRef<Map<string, MediaStreamAudioSourceNode>>(new Map());
@@ -1304,8 +1317,13 @@ function LiveKitMeetingAgent({
     if (audioContext) void audioContext.close().catch(() => undefined);
   }
 
-  function buildMixedAudioStream() {
+  async function buildMixedAudioStream() {
     const audioContext = new AudioContext();
+    await audioContext.resume();
+    if (audioContext.state !== "running") {
+      void audioContext.close().catch(() => undefined);
+      throw new Error(t("មិនអាចចាប់ផ្ដើមសំឡេងថតបានទេ។ សូមចុចថតម្ដងទៀត។", "Recording audio did not start. Please tap Record again."));
+    }
     const destination = audioContext.createMediaStreamDestination();
     // Compressor + gain before the destination: getUserMedia's
     // autoGainControl per-track isn't enough to keep a participant seated
@@ -1427,14 +1445,14 @@ function LiveKitMeetingAgent({
 
   // Hidden fallback for the old mixed-track recorder; the visible UI now uses one Server Rec button.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  function startRecording() {
+  async function startRecording() {
     setError("");
     setNotice("");
     setSavedMeetingId("");
     setSavedAudioUrl("");
     setLocalBackupUrl("");
     try {
-      const mixedStream = buildMixedAudioStream();
+      const mixedStream = await buildMixedAudioStream();
       const mimeType = getRecorderMimeType();
       const recorder = new MediaRecorder(mixedStream, getLongRecordingOptions(mimeType));
       chunksRef.current = [];
@@ -1464,8 +1482,7 @@ function LiveKitMeetingAgent({
   }
 
   // Backup recording: one mixed audio file for the whole call.
-  function startServerMixedBackup() {
-    const mixedStream = buildMixedAudioStream();
+  function startServerMixedBackup(mixedStream: MediaStream) {
     const mimeType = getRecorderMimeType();
     const recorder = new MediaRecorder(mixedStream, getLongRecordingOptions(mimeType));
     serverMixedChunksRef.current = [];
@@ -1728,6 +1745,8 @@ function LiveKitMeetingAgent({
     setSavedMeetingId("");
     setSavedAudioUrl("");
     try {
+      // Start Web Audio while the Record click still grants audio activation.
+      const mixedStream = await buildMixedAudioStream();
       const speakers = await requestParticipantNames();
       const expectedParticipants = participantCount();
       if (speakers.length < expectedParticipants) {
@@ -1751,7 +1770,7 @@ function LiveKitMeetingAgent({
       monthlyRecordingLimitMsRef.current = Math.min(MAX_MEETING_DURATION_MS, (data.remainingSeconds ?? 12 * 60 * 60) * 1000);
       const recordingStartedAt = Date.now();
       trackLanguageModeRef.current = transcriptionLanguage;
-      startServerMixedBackup();
+      startServerMixedBackup(mixedStream);
       const startSignal: LiveRecordingSignal = {
         type: "khmermeet-record-start",
         meetingId: data.meetingId,
@@ -1769,6 +1788,7 @@ function LiveKitMeetingAgent({
         t(`បានចាប់ផ្ដើមថតសំឡេងអ្នកចូលរួម ${getCurrentSpeakerNames().length} នាក់ ដោយមានសំឡេងរួមជាសំឡេងបម្រុង។`, `Recording started for ${getCurrentSpeakerNames().length} participants, with mixed audio as a backup.`)
       );
     } catch (error) {
+      if (!serverMixedRecorderRef.current) stopMixedAudioContext();
       setError(error instanceof Error ? error.message : t("មិនអាចចាប់ផ្ដើមថតបានទេ។", "Could not start recording."));
     } finally {
       setSaving(false);
