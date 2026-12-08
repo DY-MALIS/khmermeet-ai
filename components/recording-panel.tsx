@@ -56,7 +56,7 @@ const TARGET_INPUT_RMS = 0.1;
 // Below this there is nothing to measure - an empty room, not a weak
 // microphone - so the gain is left where it is rather than wound up into the
 // noise floor.
-const SPEECH_FLOOR_RMS = 0.002;
+const SPEECH_FLOOR_RMS = 0.001;
 const MIN_INPUT_GAIN = 1;
 const MAX_INPUT_GAIN = 16;
 
@@ -704,6 +704,7 @@ export function RecordingPanel() {
       let recordingStream = rawStream;
       let analyser: AnalyserNode | undefined;
       let rawAnalyser: AnalyserNode | undefined;
+      let inputGain: GainNode | null = null;
       // Handing the device's own voice processing the job is the last resort,
       // not the first. On a phone it is never granted alongside the far-field
       // constraints above (iOS runs gain control and echo cancellation from
@@ -719,7 +720,7 @@ export function RecordingPanel() {
         processedStreamRef.current = recordingStream;
         analyser = audioGraph.analyser;
         rawAnalyser = audioGraph.rawAnalyser;
-        inputGainRef.current = audioGraph.inputGain;
+        inputGain = audioGraph.inputGain;
       } catch {
         // No Web Audio output stream on this device, so nothing here can
         // level the signal. Only now is the device's own processing worth
@@ -752,6 +753,9 @@ export function RecordingPanel() {
       await loadAudioDevices();
       setMicDiagnostics(describeMicTrack(track, Boolean(rawAnalyser), usedVoiceProcessing));
       if (analyser) startMicMonitor(analyser, rawAnalyser);
+      // startMicMonitor clears the previous monitor's gain ref. Install this
+      // recording's gain node afterward so adjustInputGain can actually run.
+      inputGainRef.current = inputGain;
       const mimeType = getMimeType();
       const media = new MediaRecorder(recordingStream, getRecorderOptions(mimeType));
       chunks.current = [];
