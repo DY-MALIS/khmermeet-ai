@@ -4,7 +4,7 @@ KhmerMeet AI is a production-minded MVP for Cambodian teams to record meetings, 
 
 ## Features
 
-- Email/password auth with protected dashboard
+- Google sign-in with protected dashboard
 - Browser audio recording with local file storage
 - Browser WebRTC video meetings for local MVP testing
 - OpenRouter transcription for Khmer and English meeting audio
@@ -18,7 +18,7 @@ KhmerMeet AI is a production-minded MVP for Cambodian teams to record meetings, 
 
 - Next.js App Router, TypeScript, Tailwind CSS
 - Prisma ORM with `DATABASE_URL`
-- NextAuth credentials auth
+- Better Auth with Google OAuth
 - OpenRouter API
 - Local file storage for MVP
 
@@ -46,14 +46,16 @@ OPEN_ROUTER_TRANSCRIBE_MODEL=google/chirp-3
 OPEN_ROUTER_TRANSCRIBE_FALLBACK_MODEL=google/gemini-3.8-flash
 OPEN_ROUTER_TRANSCRIBE_TIMEOUT_MS=55000
 NEXTAUTH_SECRET="replace-with-a-long-random-secret"
-NEXTAUTH_URL="https://khmermeet-ai.vercel.app"
+NEXTAUTH_URL="https://khmermeet.angkorgate.ai"
+BETTER_AUTH_SECRET="replace-with-a-random-secret"
+GOOGLE_CLIENT_ID="your-google-oauth-client-id"
+GOOGLE_CLIENT_SECRET="your-google-oauth-client-secret"
 ```
 
-4. Create the database and seed demo data:
+4. Apply the database schema:
 
 ```bash
 npm run prisma:migrate
-npm run prisma:seed
 ```
 
 5. Start local dev:
@@ -61,11 +63,6 @@ npm run prisma:seed
 ```bash
 npm run dev
 ```
-
-Demo login after seeding:
-
-- Email: `demo@khmermeet.ai`
-- Password: `password123`
 
 ## Production Deployment
 
