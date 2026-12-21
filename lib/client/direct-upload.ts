@@ -8,10 +8,23 @@ type UploadTicket = {
   objectPath?: string;
   token?: string;
   audioUrl?: string;
+  duplicate?: boolean;
   cleanupToken?: string;
   parts?: Array<{ objectPath: string; token: string; start: number; end: number }>;
   error?: string;
 };
+
+// Hashed client-side so /api/uploads/direct-init can recognize a retry of
+// this exact recording before any bytes are re-uploaded (see the hash
+// check in that route's POST handler). Costs one full read of the blob -
+// worth it for recordings that run long enough to make a silent duplicate
+// upload expensive to leave sitting in storage.
+async function sha256Hex(blob: Blob) {
+  const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
 
 export function isStorageFileTooLarge(error: unknown) {
   if (!(error instanceof Error)) return false;
@@ -44,12 +57,22 @@ export async function uploadRecordingDirect(
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!anonKey) throw new Error("Direct upload is not configured (missing NEXT_PUBLIC_SUPABASE_ANON_KEY).");
 
+  // Best-effort: hashing is what lets a retry skip re-uploading, but this
+  // recording has already finished and, for a large track/call recording,
+  // has no server-relay fallback if this throws (missing crypto.subtle on
+  // a non-HTTPS origin, a transient out-of-memory reading a huge blob a
+  // second time, ...). A hashing failure must degrade to "upload normally,
+  // no dedup this time" rather than lose the recording.
+  const hash = await sha256Hex(blob).catch(() => null);
   const initResponse = await fetch("/api/uploads/direct-init", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ext: extensionFor(blob.type, filename), size: blob.size, mimeType: blob.type, meetingId, room, inviteToken })
+    body: JSON.stringify({ ext: extensionFor(blob.type, filename), size: blob.size, mimeType: blob.type, meetingId, room, inviteToken, hash })
   });
   const ticket = await readJsonResponse<UploadTicket>(initResponse);
+  // These exact bytes are already stored (almost always this same upload
+  // retried) - reuse that audioUrl instead of uploading a second copy.
+  if (ticket.duplicate && ticket.audioUrl) return ticket.audioUrl;
   if (!initResponse.ok || !ticket.supabaseUrl || !ticket.bucket || !ticket.audioUrl ||
       (!ticket.parts?.length && (!ticket.token || !ticket.objectPath))) {
     throw new Error(ticket.error ?? "Could not prepare a direct upload.");
@@ -85,6 +108,7 @@ export async function uploadRecordingDirect(
       }
       throw error;
     }
+    await confirmDirectUpload(hash, ticket.audioUrl, blob.size, meetingId, room, inviteToken);
     return ticket.audioUrl;
   }
   if (!ticket.objectPath || !ticket.token) throw new Error("Invalid audio upload ticket.");
@@ -93,9 +117,31 @@ export async function uploadRecordingDirect(
   });
   if (error) throw error;
 
+  await confirmDirectUpload(hash, ticket.audioUrl, blob.size, meetingId, room, inviteToken);
   return ticket.audioUrl;
 }
 
 export async function uploadMediaDirect(file: File, onPartUploaded?: (current: number, total: number) => void): Promise<string> {
   return uploadRecordingDirect(file, file.name, undefined, undefined, undefined, onPartUploaded);
+}
+
+// Tells the server which audioUrl these now-uploaded bytes ended up at, so
+// the next retry of this same recording can be recognized before it's
+// re-uploaded (see the hash check in direct-init's POST handler). Best-
+// effort: the recording itself already succeeded by the time this runs, so
+// a failure here must never surface as a failed upload.
+async function confirmDirectUpload(
+  hash: string | null,
+  audioUrl: string,
+  size: number,
+  meetingId?: string,
+  room?: string,
+  inviteToken?: string
+) {
+  if (!hash) return;
+  await fetch("/api/uploads/direct-init", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ hash, audioUrl, size, meetingId, room, inviteToken })
+  }).catch(() => undefined);
 }
