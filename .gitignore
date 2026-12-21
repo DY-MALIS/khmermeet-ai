@@ -2,6 +2,7 @@ node_modules
 .next
 .vercel
 .env
+.env.vercel-production
 *.local
 vercel-env.txt
 /uploads

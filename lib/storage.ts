@@ -2,7 +2,8 @@ import { mkdir, readFile, writeFile } from "fs/promises";
 import { rm, unlink } from "fs/promises";
 import path from "path";
 import { createHmac, timingSafeEqual } from "crypto";
-import { createClient } from "@supabase/supabase-js";
+import { DeleteObjectsCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import {
   hasOpenRouterKey,
   OpenRouterApiError,
@@ -451,7 +452,7 @@ export async function loadStoredAudioBytes(audioUrl: string): Promise<{ bytes: B
       .split("/")
       .map(decodeURIComponent)
       .join("/");
-    const downloaded = await downloadSupabaseAudio(objectPath);
+    const downloaded = await downloadStoredAudio(objectPath);
     return { bytes: downloaded.data, mimeType: downloaded.mimeType };
   }
 
@@ -488,8 +489,8 @@ export async function loadStoredAudioAsFile(audioUrl: string) {
       .split("/")
       .map(decodeURIComponent)
       .join("/");
-    const file = await downloadSupabaseAudio(objectPath);
-    return new File([file.data], path.basename(objectPath), { type: file.mimeType });
+    const file = await downloadStoredAudio(objectPath);
+    return new File([new Uint8Array(file.data)], path.basename(objectPath), { type: file.mimeType });
   }
 
   if (/^https?:\/\//i.test(normalizedUrl)) {
@@ -524,7 +525,7 @@ export async function deleteStoredAudio(audioUrl: string | null | undefined) {
   }
 
   if (normalizedUrl.startsWith("/api/storage/")) {
-    const storage = supabaseStorageClient();
+    const storage = s3StorageClient();
     if (!storage) return;
     const objectPath = normalizedUrl
       .replace(/^\/api\/storage\//, "")
@@ -535,8 +536,10 @@ export async function deleteStoredAudio(audioUrl: string | null | undefined) {
     const paths = manifest
       ? [...Array(audioPartCount(manifest.size))].map((_, index) => audioPartPath(objectPath, index))
       : [];
-    const { error } = await storage.client.storage.from(storage.bucket).remove([...paths, objectPath]);
-    if (error) throw new Error(error.message);
+    await storage.client.send(new DeleteObjectsCommand({
+      Bucket: storage.bucket,
+      Delete: { Objects: [...paths, objectPath].map((Key) => ({ Key })) }
+    }));
   }
 }
 
@@ -553,13 +556,13 @@ export async function saveLocalAudio(file: File) {
   const name = `${Date.now()}-${crypto.randomUUID()}.${ext}`;
   const bytes = Buffer.from(await file.arrayBuffer());
 
-  const supabaseUrl = await saveSupabaseAudio(name, file.type || "audio/webm", bytes);
-  if (supabaseUrl) return supabaseUrl;
+  const storedUrl = await saveAudioToStorage(name, file.type || "audio/webm", bytes);
+  if (storedUrl) return storedUrl;
 
   if (process.env.VERCEL) {
     if (bytes.length > databaseAudioLimit) {
       throw new Error(
-        `Recording is ${(bytes.length / (1024 * 1024)).toFixed(1)}MB, which is over the ${(databaseAudioLimit / (1024 * 1024)).toFixed(0)}MB upload limit on this server. Please record a shorter clip, lower the recording quality, or connect Supabase Storage for larger uploads.`
+        `Recording is ${(bytes.length / (1024 * 1024)).toFixed(1)}MB, which is over the ${(databaseAudioLimit / (1024 * 1024)).toFixed(0)}MB upload limit on this server. Please record a shorter clip, lower the recording quality, or connect object storage for larger uploads.`
       );
     }
     const audio = await createAudioFileRecord(name, file.type || "audio/webm", bytes);
@@ -572,94 +575,117 @@ export async function saveLocalAudio(file: File) {
   return `/api/uploads/${name}`;
 }
 
-function supabaseStorageConfig() {
-  const url = process.env.SUPABASE_URL?.trim();
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  const bucket = process.env.SUPABASE_STORAGE_BUCKET?.trim() || "meeting-recordings";
-  if (!url || !serviceRoleKey || !bucket) return null;
-  return { url, serviceRoleKey, bucket };
+function s3StorageConfig() {
+  const endpoint = process.env.STORAGE_S3_ENDPOINT?.trim();
+  const accessKeyId = process.env.STORAGE_S3_ACCESS_KEY_ID?.trim();
+  const secretAccessKey = process.env.STORAGE_S3_SECRET_ACCESS_KEY?.trim();
+  const region = process.env.STORAGE_S3_REGION?.trim() || "auto";
+  const bucket = process.env.STORAGE_BUCKET?.trim() || "meeting-recordings";
+  if (!endpoint || !accessKeyId || !secretAccessKey) return null;
+  return { endpoint, accessKeyId, secretAccessKey, region, bucket };
 }
 
-function supabaseStorageClient() {
-  const config = supabaseStorageConfig();
+function s3StorageClient() {
+  const config = s3StorageConfig();
   if (!config) return null;
 
   return {
     bucket: config.bucket,
-    client: createClient(config.url, config.serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false }
+    endpoint: config.endpoint,
+    client: new S3Client({
+      endpoint: config.endpoint,
+      region: config.region,
+      forcePathStyle: true,
+      credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey }
     })
   };
 }
 
-export async function saveSupabaseAudio(filename: string, mimeType: string, data: Buffer) {
-  const storage = supabaseStorageClient();
+async function streamToBuffer(stream: unknown): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream as AsyncIterable<Buffer | Uint8Array>) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks);
+}
+
+export async function saveAudioToStorage(filename: string, mimeType: string, data: Buffer) {
+  const storage = s3StorageClient();
   if (!storage) return "";
 
   const objectPath = `audio/${new Date().toISOString().slice(0, 10)}/${filename}`;
-  const { error } = await storage.client.storage
-    .from(storage.bucket)
-    .upload(objectPath, data, {
-      contentType: mimeType,
-      upsert: false
-    });
+  await storage.client.send(new PutObjectCommand({
+    Bucket: storage.bucket,
+    Key: objectPath,
+    Body: data,
+    ContentType: mimeType
+  }));
 
-  if (error) throw new Error(`Supabase Storage upload failed: ${error.message}`);
   return `/api/storage/${objectPath.split("/").map(encodeURIComponent).join("/")}`;
 }
 
-export async function downloadSupabaseAudio(objectPath: string) {
-  const storage = supabaseStorageClient();
-  if (!storage) throw new Error("Supabase Storage is not configured.");
+export async function downloadStoredAudio(objectPath: string) {
+  const storage = s3StorageClient();
+  if (!storage) throw new Error("Object storage is not configured.");
 
   if (isChunkManifestPath(objectPath)) {
     const manifest = await getChunkedAudioManifest(objectPath);
     const bytes = Buffer.allocUnsafe(manifest.size);
     for (let index = 0; index < audioPartCount(manifest.size); index += 1) {
       const partPath = audioPartPath(objectPath, index);
-      const { data, error } = await storage.client.storage.from(storage.bucket).download(partPath);
-      if (error || !data) throw new Error(error?.message || `Missing audio part ${index + 1}.`);
-      const part = Buffer.from(await data.arrayBuffer());
+      const result = await storage.client.send(new GetObjectCommand({ Bucket: storage.bucket, Key: partPath }));
+      if (!result.Body) throw new Error(`Missing audio part ${index + 1}.`);
+      const part = await streamToBuffer(result.Body);
       if (part.length !== audioPartSize(manifest.size, index)) throw new Error(`Audio part ${index + 1} is incomplete.`);
       part.copy(bytes, index * AUDIO_PART_BYTES);
     }
     return { data: bytes, mimeType: manifest.mimeType };
   }
 
-  const { data, error } = await storage.client.storage.from(storage.bucket).download(objectPath);
-  if (error || !data) throw new Error(error?.message || "Storage file not found.");
+  const result = await storage.client.send(new GetObjectCommand({ Bucket: storage.bucket, Key: objectPath }));
+  if (!result.Body) throw new Error("Storage file not found.");
 
-  const arrayBuffer = await data.arrayBuffer();
   return {
-    data: Buffer.from(arrayBuffer),
-    mimeType: data.type || contentTypeFromPath(objectPath)
+    data: await streamToBuffer(result.Body),
+    mimeType: result.ContentType || contentTypeFromPath(objectPath)
   };
 }
 
 export async function getChunkedAudioManifest(objectPath: string): Promise<ChunkedAudioManifest> {
   if (!isChunkManifestPath(objectPath)) throw new Error("Invalid chunked audio path.");
-  const storage = supabaseStorageClient();
-  if (!storage) throw new Error("Supabase Storage is not configured.");
-  const { data, error } = await storage.client.storage.from(storage.bucket).download(objectPath);
-  if (error || !data) throw new Error(error?.message || "Chunked audio manifest not found.");
-  return parseChunkedAudioManifest(JSON.parse(await data.text()), objectPath);
+  const storage = s3StorageClient();
+  if (!storage) throw new Error("Object storage is not configured.");
+  const result = await storage.client.send(new GetObjectCommand({ Bucket: storage.bucket, Key: objectPath }));
+  if (!result.Body) throw new Error("Chunked audio manifest not found.");
+  const text = (await streamToBuffer(result.Body)).toString("utf-8");
+  return parseChunkedAudioManifest(JSON.parse(text), objectPath);
 }
 
+// S3's GetObject accepts a Range header natively, so each part is read
+// directly through the authenticated client - no signed-URL round trip
+// needed the way the old Supabase SDK version required (its download()
+// helper had no Range option).
 export async function readChunkedAudioRange(objectPath: string, start: number, end: number) {
   if (!isChunkManifestPath(objectPath) || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
       start < 0 || end < start || end - start >= MAX_AUDIO_RESPONSE_BYTES) {
     throw new Error("Invalid chunked audio range.");
   }
+  const storage = s3StorageClient();
+  if (!storage) throw new Error("Object storage is not configured.");
+
   const bytes = Buffer.allocUnsafe(end - start + 1);
   let written = 0;
   for (let index = Math.floor(start / AUDIO_PART_BYTES); index <= Math.floor(end / AUDIO_PART_BYTES); index += 1) {
     const partStart = index * AUDIO_PART_BYTES;
     const from = Math.max(0, start - partStart);
     const to = Math.min(AUDIO_PART_BYTES - 1, end - partStart);
-    const signedUrl = await createSupabaseSignedUrl(audioPartPath(objectPath, index), 60);
-    const response = await fetch(signedUrl, { headers: { Range: `bytes=${from}-${to}` }, cache: "no-store" });
-    if (response.status !== 206) throw new Error(`Audio part ${index + 1} could not be read.`);
-    const part = Buffer.from(await response.arrayBuffer());
+    const result = await storage.client.send(new GetObjectCommand({
+      Bucket: storage.bucket,
+      Key: audioPartPath(objectPath, index),
+      Range: `bytes=${from}-${to}`
+    }));
+    if (!result.Body) throw new Error(`Audio part ${index + 1} could not be read.`);
+    const part = await streamToBuffer(result.Body);
     if (part.length !== to - from + 1) throw new Error(`Audio part ${index + 1} is incomplete.`);
     part.copy(bytes, written);
     written += part.length;
@@ -667,75 +693,78 @@ export async function readChunkedAudioRange(objectPath: string, start: number, e
   return bytes;
 }
 
-export async function listSupabaseStorageFolder(prefix: string) {
-  const storage = supabaseStorageClient();
-  if (!storage) throw new Error("Supabase Storage is not configured.");
+export async function listStorageFolder(prefix: string) {
+  const storage = s3StorageClient();
+  if (!storage) throw new Error("Object storage is not configured.");
 
-  const { data, error } = await storage.client.storage
-    .from(storage.bucket)
-    .list(prefix, { limit: 1000, sortBy: { column: "name", order: "asc" } });
-  if (error) throw new Error(error.message);
+  const result = await storage.client.send(new ListObjectsV2Command({
+    Bucket: storage.bucket,
+    Prefix: `${prefix}/`
+  }));
 
-  return (data ?? [])
-    .filter((entry) => entry.id)
-    .map((entry) => `${prefix}/${entry.name}`);
+  return (result.Contents ?? [])
+    .map((entry) => entry.Key)
+    .filter((key): key is string => Boolean(key));
 }
 
-// Lets the browser upload the final recording blob directly to Supabase
-// Storage, bypassing Vercel's hard 4.5MB request-body ceiling entirely
-// (see the comment on `databaseAudioLimit` above) - the signed token
-// authorizes that one upload on its own, no RLS policy needed
-// (see @supabase/storage-js's `uploadToSignedUrl` docs: "RLS policy
-// permissions required: none").
-export async function createSupabaseUploadTicket(filename: string) {
-  const config = supabaseStorageConfig();
-  const storage = supabaseStorageClient();
-  if (!config || !storage) return null;
+// Lets the browser upload the final recording blob directly to object
+// storage, bypassing Vercel's hard 4.5MB request-body ceiling entirely (see
+// the comment on `databaseAudioLimit` above) - a presigned PUT url is
+// self-contained (auth baked into the signed query string), so the browser
+// just does a plain `fetch(url, { method: "PUT", body })`, no SDK needed.
+export async function createStorageUploadTicket(filename: string) {
+  const storage = s3StorageClient();
+  if (!storage) return null;
 
   const objectPath = `audio/${new Date().toISOString().slice(0, 10)}/${filename}`;
-  const { data, error } = await storage.client.storage.from(storage.bucket).createSignedUploadUrl(objectPath);
-  if (error || !data) throw new Error(error?.message || "Could not create an upload ticket.");
+  const uploadUrl = await getSignedUrl(
+    storage.client,
+    new PutObjectCommand({ Bucket: storage.bucket, Key: objectPath }),
+    { expiresIn: 3600 }
+  );
 
   return {
-    bucket: storage.bucket,
-    supabaseUrl: config.url,
+    uploadUrl,
     objectPath,
-    token: data.token,
     audioUrl: `/api/storage/${objectPath.split("/").map(encodeURIComponent).join("/")}`
   };
 }
 
-export async function createSupabaseChunkedUploadTicket(size: number, mimeType: string) {
-  const config = supabaseStorageConfig();
-  const storage = supabaseStorageClient();
-  if (!config || !storage) return null;
+export async function createStorageChunkedUploadTicket(size: number, mimeType: string) {
+  const storage = s3StorageClient();
+  if (!storage) return null;
 
   const count = audioPartCount(size);
   const manifestPath = `audio/${new Date().toISOString().slice(0, 10)}/${crypto.randomUUID()}/manifest.chunks.json`;
   const manifest: ChunkedAudioManifest = { kind: "khmermeet-chunked-audio", version: 1, size, mimeType };
   const parts = await Promise.all([...Array(count)].map(async (_, index) => {
     const objectPath = audioPartPath(manifestPath, index);
-    const { data, error } = await storage.client.storage.from(storage.bucket).createSignedUploadUrl(objectPath);
-    if (error || !data) throw new Error(error?.message || `Could not prepare audio part ${index + 1}.`);
-    return { objectPath, token: data.token, start: index * AUDIO_PART_BYTES, end: index * AUDIO_PART_BYTES + audioPartSize(size, index) };
+    const uploadUrl = await getSignedUrl(
+      storage.client,
+      new PutObjectCommand({ Bucket: storage.bucket, Key: objectPath }),
+      { expiresIn: 3600 }
+    );
+    return { objectPath, uploadUrl, start: index * AUDIO_PART_BYTES, end: index * AUDIO_PART_BYTES + audioPartSize(size, index) };
   }));
-  const { error } = await storage.client.storage.from(storage.bucket).upload(
-    manifestPath,
-    Buffer.from(JSON.stringify(manifest)),
-    { contentType: "application/json", upsert: false }
-  );
-  if (error) throw new Error(error.message);
+  await storage.client.send(new PutObjectCommand({
+    Bucket: storage.bucket,
+    Key: manifestPath,
+    Body: Buffer.from(JSON.stringify(manifest)),
+    ContentType: "application/json"
+  }));
   return {
-    bucket: storage.bucket,
-    supabaseUrl: config.url,
     audioUrl: `/api/storage/${manifestPath.split("/").map(encodeURIComponent).join("/")}`,
-    cleanupToken: chunkCleanupToken(manifestPath, config.serviceRoleKey),
+    cleanupToken: chunkCleanupToken(manifestPath),
     parts
   };
 }
 
-function chunkCleanupToken(manifestPath: string, secret: string) {
-  return createHmac("sha256", secret).update(`chunk-cleanup:${manifestPath}`).digest("hex");
+function chunkCleanupSecret() {
+  return process.env.BETTER_AUTH_SECRET?.trim() || process.env.STORAGE_S3_SECRET_ACCESS_KEY?.trim() || "";
+}
+
+function chunkCleanupToken(manifestPath: string) {
+  return createHmac("sha256", chunkCleanupSecret()).update(`chunk-cleanup:${manifestPath}`).digest("hex");
 }
 
 export function verifyChunkCleanupToken(audioUrl: unknown, token: unknown) {
@@ -748,21 +777,19 @@ export function verifyChunkCleanupToken(audioUrl: unknown, token: unknown) {
     return false;
   }
   if (!isChunkManifestPath(manifestPath)) return false;
-  const config = supabaseStorageConfig();
-  if (!config) return false;
-  const expected = chunkCleanupToken(manifestPath, config.serviceRoleKey);
+  const expected = chunkCleanupToken(manifestPath);
   return timingSafeEqual(Buffer.from(token, "hex"), Buffer.from(expected, "hex"));
 }
 
-export async function createSupabaseSignedUrl(objectPath: string, expiresInSeconds = 3600) {
-  const storage = supabaseStorageClient();
-  if (!storage) throw new Error("Supabase Storage is not configured.");
+export async function createStorageSignedUrl(objectPath: string, expiresInSeconds = 3600) {
+  const storage = s3StorageClient();
+  if (!storage) throw new Error("Object storage is not configured.");
 
-  const { data, error } = await storage.client.storage
-    .from(storage.bucket)
-    .createSignedUrl(objectPath, expiresInSeconds);
-  if (error || !data) throw new Error(error?.message || "Could not create signed URL.");
-  return data.signedUrl;
+  return getSignedUrl(
+    storage.client,
+    new GetObjectCommand({ Bucket: storage.bucket, Key: objectPath }),
+    { expiresIn: expiresInSeconds }
+  );
 }
 
 function contentTypeFromPath(objectPath: string) {

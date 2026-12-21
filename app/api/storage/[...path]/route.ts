@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createSupabaseSignedUrl, getChunkedAudioManifest, readChunkedAudioRange } from "@/lib/storage";
+import { createStorageSignedUrl, getChunkedAudioManifest, readChunkedAudioRange } from "@/lib/storage";
 import { audioResponseRange, isChunkManifestPath } from "@/lib/chunked-audio";
 import { prisma } from "@/lib/prisma";
 import { meetingOwnerWhere, ownerWhere, requireUser } from "@/lib/session";
@@ -51,7 +51,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ path
         }
       });
     }
-    const signedUrl = await createSupabaseSignedUrl(objectPath);
+    const signedUrl = await createStorageSignedUrl(objectPath);
     return NextResponse.redirect(signedUrl, { status: 307 });
   } catch (error) {
     return NextResponse.json(

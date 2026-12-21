@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createSupabaseChunkedUploadTicket, createSupabaseUploadTicket, deleteStoredAudio, verifyChunkCleanupToken } from "@/lib/storage";
+import { createStorageChunkedUploadTicket, createStorageUploadTicket, deleteStoredAudio, verifyChunkCleanupToken } from "@/lib/storage";
 import { AUDIO_PART_BYTES, MAX_DIRECT_AUDIO_BYTES } from "@/lib/chunked-audio";
 import { prisma } from "@/lib/prisma";
 import { getOptionalUser, isAdminEmail } from "@/lib/session";
@@ -44,10 +44,10 @@ export async function POST(request: Request) {
       ? body.mimeType
       : ext === "mp3" ? "audio/mpeg" : ext === "mp4" ? "video/mp4" : ext === "m4a" ? "audio/mp4" : "audio/webm";
     const ticket = size > AUDIO_PART_BYTES
-      ? await createSupabaseChunkedUploadTicket(size, mimeType)
-      : await createSupabaseUploadTicket(filename);
+      ? await createStorageChunkedUploadTicket(size, mimeType)
+      : await createStorageUploadTicket(filename);
     if (!ticket) {
-      return NextResponse.json({ error: "Supabase Storage is not configured on this server." }, { status: 501 });
+      return NextResponse.json({ error: "Object storage is not configured on this server." }, { status: 501 });
     }
 
     return NextResponse.json(ticket);

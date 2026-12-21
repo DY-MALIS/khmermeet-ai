@@ -3,13 +3,11 @@
 import { readJsonResponse } from "@/lib/read-json-response";
 
 type UploadTicket = {
-  bucket?: string;
-  supabaseUrl?: string;
+  uploadUrl?: string;
   objectPath?: string;
-  token?: string;
   audioUrl?: string;
   cleanupToken?: string;
-  parts?: Array<{ objectPath: string; token: string; start: number; end: number }>;
+  parts?: Array<{ objectPath: string; uploadUrl: string; start: number; end: number }>;
   error?: string;
 };
 
@@ -28,11 +26,20 @@ function extensionFor(mimeType: string, filename?: string) {
   return "audio";
 }
 
-// Uploads a recording blob straight from the browser to Supabase Storage,
-// bypassing Vercel's hard 4.5MB request-body limit entirely (the blob never
-// passes through our own API). Requires NEXT_PUBLIC_SUPABASE_ANON_KEY to be
-// set - throws if it's missing or if anything in the handoff fails, so
-// callers can fall back to the smaller-recording /api/uploads path.
+async function putToSignedUrl(uploadUrl: string, body: Blob, contentType: string) {
+  const response = await fetch(uploadUrl, { method: "PUT", body, headers: { "Content-Type": contentType } });
+  if (!response.ok) {
+    const error = new Error(`Direct upload failed (${response.status}).`) as Error & { statusCode?: number };
+    error.statusCode = response.status;
+    throw error;
+  }
+}
+
+// Uploads a recording blob straight from the browser to object storage via a
+// presigned PUT url, bypassing Vercel's hard 4.5MB request-body limit
+// entirely (the blob never passes through our own API). The signed url is
+// self-contained (auth baked into its query string), so this is a plain
+// fetch() - no storage SDK needed client-side.
 export async function uploadRecordingDirect(
   blob: Blob,
   filename?: string,
@@ -41,38 +48,23 @@ export async function uploadRecordingDirect(
   inviteToken?: string,
   onPartUploaded?: (current: number, total: number) => void
 ): Promise<string> {
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!anonKey) throw new Error("Direct upload is not configured (missing NEXT_PUBLIC_SUPABASE_ANON_KEY).");
-
   const initResponse = await fetch("/api/uploads/direct-init", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ext: extensionFor(blob.type, filename), size: blob.size, mimeType: blob.type, meetingId, room, inviteToken })
   });
   const ticket = await readJsonResponse<UploadTicket>(initResponse);
-  if (!initResponse.ok || !ticket.supabaseUrl || !ticket.bucket || !ticket.audioUrl ||
-      (!ticket.parts?.length && (!ticket.token || !ticket.objectPath))) {
+  if (!initResponse.ok || !ticket.audioUrl || (!ticket.parts?.length && (!ticket.uploadUrl || !ticket.objectPath))) {
     throw new Error(ticket.error ?? "Could not prepare a direct upload.");
   }
 
-  // Dynamically imported so @supabase/supabase-js isn't in the initial
-  // page bundle - it's only needed on the rare path where a recording
-  // actually finishes and needs uploading.
-  const { createClient } = await import("@supabase/supabase-js");
-  const supabase = createClient(ticket.supabaseUrl, anonKey);
   if (ticket.parts?.length) {
     try {
       for (const [index, part] of ticket.parts.entries()) {
-        if (!part.token || !part.objectPath || part.start < 0 || part.end <= part.start || part.end > blob.size) {
+        if (!part.uploadUrl || !part.objectPath || part.start < 0 || part.end <= part.start || part.end > blob.size) {
           throw new Error("Invalid audio upload ticket.");
         }
-        const { error } = await supabase.storage.from(ticket.bucket).uploadToSignedUrl(
-          part.objectPath,
-          part.token,
-          blob.slice(part.start, part.end),
-          { contentType: "application/octet-stream" }
-        );
-        if (error) throw error;
+        await putToSignedUrl(part.uploadUrl, blob.slice(part.start, part.end), "application/octet-stream");
         onPartUploaded?.(index + 1, ticket.parts.length);
       }
     } catch (error) {
@@ -87,11 +79,8 @@ export async function uploadRecordingDirect(
     }
     return ticket.audioUrl;
   }
-  if (!ticket.objectPath || !ticket.token) throw new Error("Invalid audio upload ticket.");
-  const { error } = await supabase.storage.from(ticket.bucket).uploadToSignedUrl(ticket.objectPath, ticket.token, blob, {
-    contentType: blob.type || "audio/webm"
-  });
-  if (error) throw error;
+  if (!ticket.objectPath || !ticket.uploadUrl) throw new Error("Invalid audio upload ticket.");
+  await putToSignedUrl(ticket.uploadUrl, blob, blob.type || "audio/webm");
 
   return ticket.audioUrl;
 }

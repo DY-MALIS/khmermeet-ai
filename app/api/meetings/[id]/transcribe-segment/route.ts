@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ownerWhere, requireUser } from "@/lib/session";
 import { getEgressSegmentDurationSeconds } from "@/lib/livekit-egress";
-import { downloadSupabaseAudio, normalizeTranscriptionLanguageMode, transcribeAudio } from "@/lib/storage";
+import { downloadStoredAudio, normalizeTranscriptionLanguageMode, transcribeAudio } from "@/lib/storage";
 import { hasUsableTranscript } from "@/lib/transcript-quality";
 import { rateLimitResponse } from "@/lib/rate-limit";
 
@@ -36,8 +36,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return NextResponse.json({ error: "speakerIdentity and startOffsetMs are required." }, { status: 400 });
     }
 
-    const { data, mimeType } = await downloadSupabaseAudio(objectPath);
-    const file = new File([data], path.basename(objectPath), { type: mimeType });
+    const { data, mimeType } = await downloadStoredAudio(objectPath);
+    const file = new File([new Uint8Array(data)], path.basename(objectPath), { type: mimeType });
 
     // No speakerNames passed here: this track is already single-speaker audio,
     // so the speaker label is attached externally (below) instead of asking

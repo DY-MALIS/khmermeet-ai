@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { refreshSupabaseSession } from "@/lib/supabase/middleware";
+import { getSessionCookie } from "better-auth/cookies";
 
 // Routes/prefixes that must stay reachable without a session: the two
 // DB/provider health probes that the login form and recorder call before a
 // session can exist, plus LiveKit/upload/track-recording endpoints a guest
 // (invite-link only, no account) also needs to reach.
 const PUBLIC_API_PREFIXES = [
+  "/api/auth",
   "/api/health",
   "/api/openrouter-health",
   "/api/livekit-token",
@@ -36,12 +37,16 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const { response, user, keepExistingSession } = await refreshSupabaseSession(request);
-  // keepExistingSession means the auth server could not be reached or rate
-  // limited us, not that this person is signed out - see the note in
-  // lib/supabase/middleware.ts. Signing someone out over a blip is the worse
-  // failure, and the page they land on re-checks the session properly anyway.
-  if (user || keepExistingSession) return response;
+  // getSessionCookie is a presence/signature check only - it does not hit the
+  // database (Better Auth's own docs call this out explicitly: "THIS IS NOT
+  // SECURE" as an authorization check on its own). That's fine here: it's
+  // only used for the redirect-to-/login UX, and every page/route below
+  // still calls requireUser()/getOptionalUser() (lib/session.ts), which does
+  // a real, database-backed session lookup - same defence-in-depth split the
+  // Supabase version of this file used (full revalidation there happened in
+  // middleware; here it happens one layer in, but the real gate is identical).
+  const hasSession = getSessionCookie(request);
+  if (hasSession) return NextResponse.next();
 
   // API routes are called via fetch() from client components expecting JSON -
   // redirecting them to an HTML login page would break every caller's
@@ -56,5 +61,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|login|auth).*)"]
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|login).*)"]
 };

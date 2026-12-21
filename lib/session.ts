@@ -1,4 +1,5 @@
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { headers } from "next/headers";
+import { auth } from "@/lib/auth";
 
 const adminEmails = new Set([
   "dymalis88@gmail.com"
@@ -28,26 +29,20 @@ export async function requireUser() {
   return user;
 }
 
-// getUser() (not getSession()) revalidates against Supabase's auth server
-// rather than trusting the cookie - same reasoning as the middleware
-// refresh. The matching Prisma `User` row (needed for the createdById
-// foreign key on Meeting) is created once, right after sign-in, in
-// app/auth/callback/route.ts - not here, so this stays a fast per-request
-// check with no extra database round trip.
+// auth.api.getSession looks the session token up against the database (via
+// the Session table), not just the cookie, so this still revalidates on
+// every call the same way the old Supabase getUser() did. Better Auth owns
+// the `User` table directly (see lib/auth.ts modelName mapping) and
+// auto-links a Google sign-in to an existing User row by email, so there is
+// no separate "create the matching Prisma row" step the way
+// app/auth/callback/route.ts used to need for Supabase.
 export async function getOptionalUser() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user }
-  } = await supabase.auth.getUser();
-  if (!user) return null;
-  const email = user.email ?? "";
-  const name =
-    (typeof user.user_metadata?.full_name === "string" && user.user_metadata.full_name) ||
-    (typeof user.user_metadata?.name === "string" && user.user_metadata.name) ||
-    email;
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session?.user) return null;
+  const { id, name, email } = session.user;
   return {
-    id: user.id,
-    name,
+    id,
+    name: name || email,
     email,
     isAdmin: isAdminEmail(email)
   };
