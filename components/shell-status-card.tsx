@@ -1,7 +1,6 @@
 "use client";
 
-import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
-import { clearSessionBackup } from "@/components/session-keeper";
+import { authClient } from "@/lib/auth-client";
 import { useBilingualText } from "@/lib/display-language";
 
 export function ShellStatusCard({ user }: { user: { name: string; email: string } }) {
@@ -13,23 +12,17 @@ export function ShellStatusCard({ user }: { user: { name: string; email: string 
       <button
         type="button"
         onClick={async () => {
-          // Cleared first: leaving it behind would let SessionKeeper restore
-          // the session on the very next page load.
-          clearSessionBackup();
-          // scope "local" signs out this browser only. Supabase defaults to
-          // "global", which revokes every session this account has anywhere -
-          // confirmed against auth.sessions here, where one sign-out wiped
-          // sessions dating back days. Someone signing out on their computer
-          // does not expect to be thrown out on their phone too, and being
-          // thrown out unexpectedly is the whole complaint being chased.
-          await createSupabaseBrowserClient().auth.signOut({ scope: "local" });
+          // Better Auth's signOut only revokes the current session by
+          // default (unlike Supabase, which defaulted to signing out every
+          // session this account had anywhere) - exactly the "this browser
+          // only" behavior already wanted here, with no scope option needed.
+          await authClient.signOut();
           // Full reload, not router.push: a soft navigation keeps the React
-          // tree, the already-rendered signed-in shell and the in-memory
-          // Supabase client alive, so the old identity can still show through
-          // (and SessionKeeper is still mounted while it does). Signing out
-          // is exactly the moment that has to start from nothing. The Next
-          // rule below prefers router.push() for internal links; that advice
-          // does not hold for sign-out, which needs the client state gone.
+          // tree and already-rendered signed-in shell alive, so the old
+          // identity can still show through. Signing out is exactly the
+          // moment that has to start from nothing. The Next rule below
+          // prefers router.push() for internal links; that advice does not
+          // hold for sign-out, which needs the client state gone.
           // eslint-disable-next-line @next/next/no-location-assign-relative-destination
           window.location.href = "/login";
         }}

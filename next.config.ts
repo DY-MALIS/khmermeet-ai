@@ -71,6 +71,16 @@ const nextConfig: NextConfig = {
       "./node_modules/onnxruntime-node/bin/napi-v3/linux/x64/libonnxruntime_providers_tensorrt.so"
     ]
   },
+  async redirects() {
+    return [
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "khmermeet-ai.vercel.app" }],
+        destination: "https://khmermeet.angkorgate.ai/:path*",
+        permanent: false
+      }
+    ];
+  },
   async headers() {
     return [
       {
