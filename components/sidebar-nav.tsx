@@ -21,41 +21,33 @@ type NavigationLabelKey =
   | "billing"
   | "settings";
 
-type GroupLabelKey = "navGroupCapture" | "navGroupReview" | "navGroupVoiceTools" | "navGroupAccount";
+type GroupLabelKey = "navGroupMeeting" | "navGroupAccount";
 type NavItem = { href: string; labelKey: NavigationLabelKey; icon: typeof BarChart3 };
 // Dashboard sits on its own with no header; every other item belongs to one
 // visible group, rendered with that group's label above it - a comment
 // saying "these are grouped" isn't something a user can actually see.
+// Order within the meeting group follows the flow of a meeting end to end:
+// join/record it, convert speech either way, then review what came out of it.
 const navGroups: Array<{ labelKey: GroupLabelKey | null; items: NavItem[] }> = [
   { labelKey: null, items: [{ href: "/dashboard", labelKey: "dashboard", icon: BarChart3 }] },
   {
-    labelKey: "navGroupCapture",
+    labelKey: "navGroupMeeting",
     items: [
-      { href: "/meetings/new", labelKey: "recorder", icon: CalendarPlus },
       { href: "/meetings/call", labelKey: "meetings", icon: Video },
-      { href: "/upload", labelKey: "upload", icon: UploadCloud }
-    ]
-  },
-  {
-    labelKey: "navGroupReview",
-    items: [
-      { href: "/meetings", labelKey: "history", icon: History },
+      { href: "/meetings/new", labelKey: "recorder", icon: CalendarPlus },
+      { href: "/text-to-speech", labelKey: "textToSpeech", icon: Volume2 },
+      { href: "/upload", labelKey: "upload", icon: UploadCloud },
       { href: "/transcripts", labelKey: "transcript", icon: FileText },
-      { href: "/summaries", labelKey: "aiSummary", icon: Bot }
-    ]
-  },
-  {
-    labelKey: "navGroupVoiceTools",
-    items: [
-      { href: "/voices", labelKey: "voices", icon: AudioLines },
-      { href: "/text-to-speech", labelKey: "textToSpeech", icon: Volume2 }
+      { href: "/summaries", labelKey: "aiSummary", icon: Bot },
+      { href: "/meetings", labelKey: "history", icon: History },
+      { href: "/voices", labelKey: "voices", icon: AudioLines }
     ]
   },
   {
     labelKey: "navGroupAccount",
     items: [
-      { href: "/billing", labelKey: "billing", icon: CreditCard },
-      { href: "/settings", labelKey: "settings", icon: Settings }
+      { href: "/settings", labelKey: "settings", icon: Settings },
+      { href: "/billing", labelKey: "billing", icon: CreditCard }
     ]
   }
 ];
