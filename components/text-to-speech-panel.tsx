@@ -28,8 +28,22 @@ export function TextToSpeechPanel() {
 
   useEffect(() => () => clearDownload(), []);
 
+  // Whatever synthesized up to this point is still worth keeping, whether
+  // playback ran to the end or was cut short - stopping early must not throw
+  // away audio that already exists just because the listener heard enough.
+  function finalizeDownload(playback: VoicePlayback | null) {
+    if (!playback?.buffers.length) return;
+    const wav = encodeBuffersAsWav(playback.buffers);
+    if (!wav) return;
+    if (downloadUrlRef.current) URL.revokeObjectURL(downloadUrlRef.current);
+    const url = URL.createObjectURL(wav);
+    downloadUrlRef.current = url;
+    setDownload({ url, filename: `khmermeet-speech-${Date.now()}.wav` });
+  }
+
   function stop() {
     requestRef.current += 1;
+    finalizeDownload(playbackRef.current);
     playbackRef.current?.stop();
     playbackRef.current = null;
     setStatus("idle");
@@ -61,12 +75,7 @@ export function TextToSpeechPanel() {
       const outcome = await playback.done;
       if (!isCurrent()) return;
       if (outcome === "failed") throw new Error(t("មិនអាចអានបានទេ។", "Could not read this aloud."));
-      const wav = encodeBuffersAsWav(playback.buffers);
-      if (wav && isCurrent()) {
-        const url = URL.createObjectURL(wav);
-        downloadUrlRef.current = url;
-        setDownload({ url, filename: `khmermeet-speech-${Date.now()}.wav` });
-      }
+      finalizeDownload(playback);
       setStatus("idle");
     } catch (cause) {
       if (!isCurrent()) return;
