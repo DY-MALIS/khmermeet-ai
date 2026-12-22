@@ -18,7 +18,10 @@ const PUBLIC_APP_ASSETS = new Set([
   "/icon.svg",
   "/icon-192.png",
   "/icon-512.png",
-  "/apple-touch-icon.png"
+  "/apple-touch-icon.png",
+  "/home-meeting-team.webp",
+  "/login-khmermeet-hero.webp",
+  "/login-angkor-footer.webp"
 ]);
 
 export async function proxy(request: NextRequest) {
