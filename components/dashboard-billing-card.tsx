@@ -38,6 +38,7 @@ export function DashboardBillingCard({ quota, language, isAdmin = false }: { quo
   const [selected, setSelected] = useState<PaidPlan>(quota.planId === "plus" || quota.planId === "premium" ? quota.planId : "starter");
   const [showQr, setShowQr] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [busyLabel, setBusyLabel] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
   const t = (km: string, en: string) => language === "km" ? km : en;
@@ -55,23 +56,25 @@ export function DashboardBillingCard({ quota, language, isAdmin = false }: { quo
 
   async function cardPayment(endpoint: "checkout" | "portal") {
     setBusy(true); setError("");
+    setBusyLabel(endpoint === "checkout" ? t("កំពុងបើកទំព័រទូទាត់...", "Opening checkout...") : t("កំពុងបើកការគ្រប់គ្រងការបង់ប្រាក់...", "Opening billing portal..."));
     try {
       const response = await fetch(`/api/billing/${endpoint}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan: selected }) });
       const data = await response.json() as { url?: string; error?: string };
       if (!response.ok || !data.url) throw new Error(data.error || "Could not open billing.");
       window.location.assign(data.url);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not open billing."); setBusy(false); }
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not open billing."); setBusy(false); setBusyLabel(""); }
   }
 
   async function qrPayment() {
     setBusy(true); setError("");
+    setBusyLabel(t("កំពុងផ្ញើសំណើសម្រាប់ពិនិត្យ...", "Submitting for review..."));
     try {
       const response = await fetch("/api/billing/manual/submit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan: selected }) });
       const data = await response.json() as { error?: string };
       if (!response.ok) throw new Error(data.error || "Could not request review.");
       setSubmitted(true); setShowQr(false); router.refresh();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not request review."); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setBusyLabel(""); }
   }
 
   return <section className="rounded-[1.4rem] border border-[#cfe4da] bg-white p-5 shadow-lg shadow-[#073f39]/8">
@@ -124,12 +127,20 @@ export function DashboardBillingCard({ quota, language, isAdmin = false }: { quo
       </>}
       <a href={SUPPORT_TELEGRAM_URL} target="_blank" rel="noopener noreferrer" className="rounded-xl border border-slate-300 px-4 py-3 font-bold">Telegram · @malis7171</a>
     </div>
+    {busy && busyLabel && <div className="mt-3" role="status" aria-live="polite">
+      <p className="mb-1.5 text-sm font-semibold text-[#087862]">{busyLabel}</p>
+      <div className="kh-progress-track"><span /></div>
+    </div>}
     {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
     {showQr && <div role="dialog" aria-modal="true" aria-labelledby="qr-title" className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/60 p-4"><div className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl">
       <h3 id="qr-title" className="text-xl font-black">{adminPreview ? t(`មើល QR $${amount}`, `View QR $${amount}`) : t(`បង់ $${amount} តាម QR`, `Pay $${amount} by QR`)}</h3>
       <p className="mt-2 text-sm text-slate-600">{adminPreview ? t("QR នេះសម្រាប់មើលប៉ុណ្ណោះ។ គណនីនេះមានសិទ្ធិ Unlimited រួចហើយ មិនចាំបាច់បង់ ឬស្នើអនុម័តទេ។", "This QR is for reference only. This account already has Unlimited access; no payment or approval request is needed.") : t("សូមផ្ទៀងផ្ទាត់ចំនួនទឹកប្រាក់មុនស្កេន។ ការបង់ QR ត្រូវឲ្យអ្នកគ្រប់គ្រងផ្ទៀងផ្ទាត់ មុនបើកគម្រោង។", "Check the amount before scanning. QR payments need manual verification before access is enabled.")}</p>
       <Image src="/payment-qr-malis-dy.png" alt="MALIS DY payment QR" width={1258} height={1279} className="mx-auto mt-4 h-auto w-full max-w-sm" unoptimized />
-      <div className="mt-4 flex gap-2">{quota.plan === "free" && <button type="button" disabled={busy} onClick={() => void qrPayment()} className="flex-1 rounded-xl bg-[#087862] px-4 py-3 font-bold text-white disabled:opacity-50">{t("បានបង់រួច · ស្នើឲ្យពិនិត្យ", "I've paid · request review")}</button>}<button type="button" onClick={() => setShowQr(false)} className="rounded-xl border px-4 py-3">{t("បិទ", "Close")}</button></div>
+      {busy && busyLabel && <div className="mt-4" role="status" aria-live="polite">
+        <p className="mb-1.5 text-sm font-semibold text-[#087862]">{busyLabel}</p>
+        <div className="kh-progress-track"><span /></div>
+      </div>}
+      <div className="mt-4 flex gap-2">{quota.plan === "free" && <button type="button" disabled={busy} onClick={() => void qrPayment()} className="flex-1 rounded-xl bg-[#087862] px-4 py-3 font-bold text-white disabled:opacity-50">{t("បានបង់រួច · ស្នើឲ្យពិនិត្យ", "I've paid · request review")}</button>}<button type="button" disabled={busy} onClick={() => setShowQr(false)} className="rounded-xl border px-4 py-3 disabled:opacity-50">{t("បិទ", "Close")}</button></div>
     </div></div>}
   </section>;
 }

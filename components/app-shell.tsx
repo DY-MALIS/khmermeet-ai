@@ -40,7 +40,7 @@ export function AppShell({
         </details>
       </div>
 
-      <aside className="sticky top-0 z-20 hidden shrink-0 border-r border-white/10 bg-gradient-to-b from-[#064d43] via-[#07594b] to-[#06473f] text-white shadow-xl shadow-[#073f39]/20 lg:flex lg:h-screen lg:w-72 lg:flex-col">
+      <aside className="sticky top-0 z-20 hidden shrink-0 overflow-y-auto border-r border-white/10 bg-gradient-to-b from-[#064d43] via-[#07594b] to-[#06473f] text-white shadow-xl shadow-[#073f39]/20 lg:flex lg:h-screen lg:w-72 lg:flex-col">
         <div className="flex items-center justify-between px-4 py-5 lg:block lg:px-6">
           <Link href="/dashboard" className="flex items-center gap-3">
             <div className="grid h-11 w-11 place-items-center rounded-xl border border-white/30 bg-[#0a9472] text-white shadow-lg shadow-black/10"><Video className="h-6 w-6 fill-white" /></div>

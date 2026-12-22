@@ -2,10 +2,24 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bot, Loader2, Send, Sparkles } from "lucide-react";
+import { Bot, Download, FileText, Loader2, Send, Sparkles } from "lucide-react";
 import { useUiText } from "@/components/localized-text";
 import { SummaryTranslator } from "@/components/summary-translator";
 import { readJsonResponse } from "@/lib/read-json-response";
+
+// Leelawadee UI ships with Windows 10/11 and is one of the few fonts with
+// proper Khmer glyph coverage - without setting this explicitly, Word falls
+// back to its default (Calibri), which can't render Khmer script at all.
+const KHMER_FONT = "Leelawadee UI";
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
 
 export function MeetingSummaryAgent({ meetingId, hasTranscript }: { meetingId: string; hasTranscript: boolean }) {
   const router = useRouter();
@@ -18,6 +32,45 @@ export function MeetingSummaryAgent({ meetingId, hasTranscript }: { meetingId: s
   const [partialNotice, setPartialNotice] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [exportingWord, setExportingWord] = useState(false);
+  const safeFileName = (command.trim() || "summary-answer").replace(/[^\wក-៿-]+/g, "-");
+
+  function exportAnswerText() {
+    downloadBlob(new Blob([answer], { type: "text/plain;charset=utf-8" }), `${safeFileName}.txt`);
+  }
+
+  async function exportAnswerWord() {
+    setExportingWord(true);
+    try {
+      const { Document, HeadingLevel, Packer, Paragraph, TextRun } = await import("docx");
+      const bodySize = 26; // 13pt
+      const paragraphs = answer.split("\n").map(
+        (line) =>
+          new Paragraph({
+            children: [new TextRun({ text: line, size: bodySize, font: KHMER_FONT })],
+            spacing: { after: 160 }
+          })
+      );
+      const doc = new Document({
+        sections: [
+          {
+            children: [
+              new Paragraph({
+                heading: HeadingLevel.HEADING_1,
+                spacing: { after: 240 },
+                children: [new TextRun({ text: command.trim() || text.summaryAgentTitle, size: 32, bold: true, font: KHMER_FONT, color: "18745F" })]
+              }),
+              ...paragraphs
+            ]
+          }
+        ]
+      });
+      const blob = await Packer.toBlob(doc);
+      downloadBlob(blob, `${safeFileName}.docx`);
+    } finally {
+      setExportingWord(false);
+    }
+  }
 
   async function runAgent(nextCommand = command) {
     const cleanCommand = nextCommand.trim();
@@ -113,6 +166,14 @@ export function MeetingSummaryAgent({ meetingId, hasTranscript }: { meetingId: s
             </div>
           ) : null}
           <div className="whitespace-pre-wrap text-sm leading-7 text-slate-700">{answer}</div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" className="kh-button-secondary" onClick={exportAnswerText}>
+              <Download className="h-4 w-4" /> {text.exportTextShort}
+            </button>
+            <button type="button" className="kh-button-secondary" onClick={() => void exportAnswerWord()} disabled={exportingWord}>
+              <FileText className="h-4 w-4" /> {exportingWord ? text.exportingInProgress : text.exportWordShort}
+            </button>
+          </div>
           <SummaryTranslator summary={answer} />
         </div>
       ) : null}

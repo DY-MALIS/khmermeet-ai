@@ -1218,7 +1218,7 @@ export function RecordingPanel() {
           </div>
           <div className="h-10 rounded-lg border border-slate-200 bg-white p-1.5 shadow-inner">
             <div
-              className={`h-full rounded-md transition-all duration-150 ${
+              className={`h-full rounded-md transition-colors duration-150 ${
                 state !== "recording" ? "bg-slate-200" : micLevel >= 0.12 ? "bg-leaf" : "bg-saffron"
               }`}
               style={{ width: state === "recording" ? `${Math.max(2, Math.round(micLevel * 100))}%` : "0%" }}
