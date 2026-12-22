@@ -9,6 +9,10 @@ console.log(`S3 endpoint: ${endpoint ? 'configured' : 'missing'}`);
 console.log(`S3 bucket: ${bucket ? 'configured' : 'missing'}`);
 console.log(`S3 credentials: ${accessKeyId && secretAccessKey ? 'configured' : 'missing'}`);
 if (!endpoint || !bucket || !accessKeyId || !secretAccessKey) process.exit(1);
+if (new URL(endpoint).hostname.endsWith('.neon.tech')) {
+  console.log('Provider mismatch: this endpoint is Neon Object Storage, not the intended Daun Penh Cloud S3 Vault.');
+  process.exit(1);
+}
 
 const client = new S3Client({
   endpoint,

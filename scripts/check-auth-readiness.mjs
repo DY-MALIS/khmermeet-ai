@@ -8,6 +8,7 @@ for (const name of required) {
 }
 const googleId = process.env.GOOGLE_CLIENT_ID?.trim() || '';
 console.log(`Google client ID format: ${googleId.endsWith('.apps.googleusercontent.com') ? 'plausible' : 'invalid or placeholder'}`);
+if (!googleId.endsWith('.apps.googleusercontent.com')) process.exitCode = 1;
 
 try {
   const tables = await prisma.$queryRaw`

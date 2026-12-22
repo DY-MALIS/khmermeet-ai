@@ -25,9 +25,10 @@ When Supabase Storage is accessible, copy each referenced old object, including 
 
 The last live audit already found missing Storage objects referenced by 11 meetings and 4 transcript segments after manual folder deletion. Recheck the exact inventory and recover those objects from a backup if available before claiming a complete migration.
 
-## Status as of 2026-12-21
+## Status as of 2026-12-22
 
 - Neon PostgreSQL already holds a copy of production data, verified against live Supabase: Users 25/25, Meetings 118/118, MeetingTranscriptSegment 10/10, Meetings with `audioUrl` 113/113.
-- **Storage credential mismatch found**: `STORAGE_S3_ENDPOINT` in `.env`/`.env.local` currently points to a **Neon Object Storage** endpoint (`*.storage.c-2.us-east-1.aws.neon.tech`), not Daun Penh Cloud. A read-only `ListBuckets` call against those credentials returned zero buckets. This needs the **real Daun Penh Cloud DP Cloud S3 Vault** endpoint, access key, secret key, region, and bucket name from the DPDC dashboard (dpdatacenter.com) before recordings can work — the Neon credentials should be replaced, not just supplemented.
-- `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` in `.env` are placeholders, not real Google Cloud Console credentials. `NEXTAUTH_URL` is still `localhost:3000`.
+- **Storage provider mismatch**: `STORAGE_S3_ENDPOINT` in `.env`/`.env.local` points to a Neon Object Storage endpoint (`*.storage.c-2.us-east-1.aws.neon.tech`), not Daun Penh Cloud. An S3 object-list check succeeded, but this does not verify the intended DPDC Vault or browser PUT CORS. Obtain and test the actual DPDC Vault endpoint, access key, secret key, region, and bucket name before cutover. `scripts/check-storage-readiness.mjs` now fails when the endpoint belongs to Neon.
+- `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` in `.env` are placeholders, not real Google Cloud Console credentials. `NEXTAUTH_URL` is still `localhost:3000`. The owner confirmed that `https://khmermeet.angkorgate.ai/api/auth/callback/google` has not yet been added as an Authorized redirect URI in Google Cloud Console. Production must retain its current deployment until that URL and the matching real Google client credentials are configured and a login test passes.
+- The read-only Neon check found 25 users, 118 meetings, no ownerless meetings, and the Better Auth tables. It does not establish that the copied database remains synchronized with any later production writes.
 - Supabase Storage usage at the time of this check: 210 objects, ~2.76 GB in the `meeting-recordings` bucket — over its plan limit, which is the proximate cause of the outage driving this migration.
