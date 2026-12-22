@@ -63,7 +63,7 @@ export function AppShell({
       </main>
       <a href={SUPPORT_TELEGRAM_URL} target="_blank" rel="noopener noreferrer" className="fixed bottom-4 right-4 z-40 inline-flex min-h-12 max-w-[calc(100vw-2rem)] items-center gap-2 rounded-full bg-[#087862] px-4 py-3 text-sm font-bold text-white shadow-xl shadow-[#073f39]/30 ring-2 ring-white transition hover:bg-[#065d50] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087862]">
         <MessageCircle className="h-5 w-5 shrink-0" />
-        <BilingualText km="ជំនួយបង់ប្រាក់ · @malis7171" en="Payment help · @malis7171" />
+        <BilingualText km="ទំនាក់ទំនងសម្រាប់សួរព័ត៌មានឬដោះស្រាយបញ្ហា · @malis7171" en="Contact us for questions or support · @malis7171" />
       </a>
     </div>
   );
