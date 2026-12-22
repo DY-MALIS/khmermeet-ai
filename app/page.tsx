@@ -71,53 +71,59 @@ export default async function HomePage() {
 
   return (
     <main className="min-h-screen overflow-x-hidden bg-[#f2fbf5] text-[#073f39]">
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#073f39]/95 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4">
-          <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/30 bg-gradient-to-br from-[#047861] to-[#04ae77] text-white shadow-lg shadow-black/15">
-              <Mic2 className="h-5 w-5" />
-            </span>
-            <span className="text-xl font-black tracking-tight text-white">
-              KhmerMeet <span className="text-[#f5cb3f]">AI</span>
-            </span>
-          </div>
-          <div className="flex items-center gap-3">
-            <LanguageSwitcher variant="auth" initialLanguage={language} />
-            <Link href={primaryHref} className="kh-button-primary min-h-10 px-4 text-sm">
-              {signInLabel}
-            </Link>
-          </div>
-        </div>
-      </header>
-
       <section className="relative overflow-hidden bg-[#073f39] text-white">
-        <div className="pointer-events-none absolute inset-0 bg-[url('/login-khmermeet-hero.webp')] bg-cover bg-center opacity-25" aria-hidden="true" />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#073f39]/40 via-[#073f39]/80 to-[#073f39]" aria-hidden="true" />
-        <div className="relative mx-auto max-w-6xl px-5 py-20 sm:py-28">
-          <p className="text-sm font-bold uppercase tracking-[0.2em] text-[#f5cb3f]">
-            {t("ជំនួយការប្រជុំដោយ AI", "AI meeting assistant")}
-          </p>
-          <h1 className="mt-4 max-w-3xl text-4xl font-black leading-tight tracking-tight sm:text-5xl lg:text-6xl">
-            {t("ប្រព័ន្ធជំនួយការ AI សម្រាប់កិច្ចប្រជុំឆ្លាតវៃ", "Your AI assistant for smarter meetings")}
-          </h1>
-          <p className="mt-6 max-w-2xl text-lg leading-8 text-emerald-50/90">
-            {t(
-              "ថតកិច្ចប្រជុំ ផ្ទុកសំឡេង និងបំលែងការនិយាយជាខ្មែរ ឬអង់គ្លេសទៅជាកំណត់ត្រា សេចក្ដីសង្ខេប និងកិច្ចការមានរបៀប — ទាំងអស់ដោយ AI។",
-              "Record meetings, upload audio, and turn Khmer or English speech into organized transcripts, summaries, and action items — all with AI."
-            )}
-          </p>
-          <div className="mt-9 flex flex-wrap items-center gap-4">
-            <Link href={primaryHref} className="kh-button-primary min-h-14 px-7 text-base">
-              {user ? primaryLabel : t("ចាប់ផ្ដើមប្រើប្រាស់ឥតគិតថ្លៃ", "Get started free")}
-              <ArrowRight className="h-5 w-5" />
-            </Link>
-            <a href="#pricing" className="inline-flex min-h-14 items-center rounded-xl border border-white/30 px-6 text-base font-semibold text-white transition hover:border-white/60 hover:bg-white/10">
-              {t("មើលគម្រោង និងតម្លៃ", "See plans and pricing")}
-            </a>
+        <div
+          className="pointer-events-none absolute inset-0 opacity-[0.12]"
+          style={{ backgroundImage: "radial-gradient(circle, rgba(255,255,255,0.6) 1px, transparent 1px)", backgroundSize: "24px 24px" }}
+          aria-hidden="true"
+        />
+        <div className="pointer-events-none absolute -top-32 right-[-6rem] h-96 w-96 rounded-full bg-[#0bb37e]/30 blur-3xl" aria-hidden="true" />
+        <div className="pointer-events-none absolute bottom-[-8rem] left-[-6rem] h-96 w-96 rounded-full bg-[#f5cb3f]/10 blur-3xl" aria-hidden="true" />
+
+        <div className="relative">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-5">
+            <div className="flex items-center gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/30 bg-gradient-to-br from-[#047861] to-[#04ae77] text-white shadow-lg shadow-black/15">
+                <Mic2 className="h-5 w-5" />
+              </span>
+              <span className="text-xl font-black tracking-tight text-white">
+                KhmerMeet <span className="text-[#f5cb3f]">AI</span>
+              </span>
+            </div>
+            <div className="flex items-center gap-3">
+              <LanguageSwitcher variant="auth" initialLanguage={language} />
+              <Link href={primaryHref} className="kh-button-primary min-h-10 px-4 text-sm">
+                {signInLabel}
+              </Link>
+            </div>
           </div>
-          <div className="mt-8 flex items-center gap-3 text-sm font-medium text-emerald-50/80">
-            <ShieldCheck className="h-5 w-5 shrink-0 text-[#6be8c3]" />
-            {t("ចូលប្រើប្រាស់ដោយសុវត្ថិភាព និងការពារទិន្នន័យ", "Secure sign-in and protected meeting data")}
+
+          <div className="mx-auto max-w-6xl px-5 py-16 sm:py-24">
+            <p className="text-sm font-bold uppercase tracking-[0.2em] text-[#f5cb3f]">
+              {t("ជំនួយការប្រជុំដោយ AI", "AI meeting assistant")}
+            </p>
+            <h1 className="mt-4 max-w-3xl text-4xl font-black leading-tight tracking-tight sm:text-5xl lg:text-6xl">
+              {t("ប្រព័ន្ធជំនួយការ AI សម្រាប់កិច្ចប្រជុំឆ្លាតវៃ", "Your AI assistant for smarter meetings")}
+            </h1>
+            <p className="mt-6 max-w-2xl text-lg leading-8 text-emerald-50/90">
+              {t(
+                "ថតកិច្ចប្រជុំ ផ្ទុកសំឡេង និងបំលែងការនិយាយជាខ្មែរ ឬអង់គ្លេសទៅជាកំណត់ត្រា សេចក្ដីសង្ខេប និងកិច្ចការមានរបៀប — ទាំងអស់ដោយ AI។",
+                "Record meetings, upload audio, and turn Khmer or English speech into organized transcripts, summaries, and action items — all with AI."
+              )}
+            </p>
+            <div className="mt-9 flex flex-wrap items-center gap-4">
+              <Link href={primaryHref} className="kh-button-primary min-h-14 px-7 text-base">
+                {user ? primaryLabel : t("ចាប់ផ្ដើមប្រើប្រាស់ឥតគិតថ្លៃ", "Get started free")}
+                <ArrowRight className="h-5 w-5" />
+              </Link>
+              <a href="#pricing" className="inline-flex min-h-14 items-center rounded-xl border border-white/30 px-6 text-base font-semibold text-white transition hover:border-white/60 hover:bg-white/10">
+                {t("មើលគម្រោង និងតម្លៃ", "See plans and pricing")}
+              </a>
+            </div>
+            <div className="mt-8 flex items-center gap-3 text-sm font-medium text-emerald-50/80">
+              <ShieldCheck className="h-5 w-5 shrink-0 text-[#6be8c3]" />
+              {t("ចូលប្រើប្រាស់ដោយសុវត្ថិភាព និងការពារទិន្នន័យ", "Secure sign-in and protected meeting data")}
+            </div>
           </div>
         </div>
       </section>

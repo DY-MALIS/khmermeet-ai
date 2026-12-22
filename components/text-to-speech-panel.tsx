@@ -1,13 +1,53 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Download, Loader2, Square, Volume2 } from "lucide-react";
+import { Download, Loader2, Pause, Play, Square, Volume2 } from "lucide-react";
+import { cn } from "@/components/ui";
 import { useBilingualText } from "@/lib/display-language";
 import { readJsonResponse } from "@/lib/read-json-response";
 import { encodeBuffersAsWav, playVoiceStream, unlockAnswerAudio, type VoicePlayback } from "@/lib/client/answer-voice";
 
 const MAX_CHARS = 2000;
+const WAVEFORM_BARS = 48;
 type VoiceGender = "female" | "male";
+type SpeechClip = { url: string; filename: string; peaks: number[]; duration: number };
+
+// Downsamples decoded sentence buffers into bar heights for a waveform
+// preview - peak amplitude per bar, normalized against the loudest bar so
+// quiet clips still render a readable shape instead of near-flat lines.
+function computeWaveformPeaks(buffers: AudioBuffer[], barCount = WAVEFORM_BARS): number[] {
+  const totalLength = buffers.reduce((sum, buffer) => sum + buffer.length, 0);
+  if (!totalLength) return [];
+  const samplesPerBar = Math.max(1, Math.floor(totalLength / barCount));
+  const peaks: number[] = [];
+  let bufferIndex = 0;
+  let channelData = buffers[0]?.getChannelData(0);
+  let sampleIndex = 0;
+  for (let bar = 0; bar < barCount; bar += 1) {
+    let max = 0;
+    for (let s = 0; s < samplesPerBar; s += 1) {
+      while (channelData && sampleIndex >= channelData.length) {
+        bufferIndex += 1;
+        channelData = buffers[bufferIndex]?.getChannelData(0);
+        sampleIndex = 0;
+      }
+      if (!channelData) break;
+      const value = Math.abs(channelData[sampleIndex]);
+      if (value > max) max = value;
+      sampleIndex += 1;
+    }
+    peaks.push(max);
+  }
+  const loudest = Math.max(...peaks, 0.01);
+  return peaks.map((peak) => Math.max(0.08, peak / loudest));
+}
+
+function formatClipDuration(seconds: number) {
+  const total = Math.max(0, Math.round(seconds));
+  const minutes = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${minutes}:${secs.toString().padStart(2, "0")}`;
+}
 
 export function TextToSpeechPanel() {
   const t = useBilingualText();
@@ -15,18 +55,24 @@ export function TextToSpeechPanel() {
   const [gender, setGender] = useState<VoiceGender>("female");
   const [status, setStatus] = useState<"idle" | "loading" | "speaking">("idle");
   const [error, setError] = useState("");
-  const [download, setDownload] = useState<{ url: string; filename: string } | null>(null);
+  const [clip, setClip] = useState<SpeechClip | null>(null);
+  const [isClipPlaying, setIsClipPlaying] = useState(false);
+  const [clipProgress, setClipProgress] = useState(0);
   const playbackRef = useRef<VoicePlayback | null>(null);
   const requestRef = useRef(0);
-  const downloadUrlRef = useRef<string | null>(null);
+  const clipUrlRef = useRef<string | null>(null);
+  const clipAudioRef = useRef<HTMLAudioElement | null>(null);
 
-  function clearDownload() {
-    if (downloadUrlRef.current) URL.revokeObjectURL(downloadUrlRef.current);
-    downloadUrlRef.current = null;
-    setDownload(null);
+  function clearClip() {
+    clipAudioRef.current?.pause();
+    setIsClipPlaying(false);
+    setClipProgress(0);
+    if (clipUrlRef.current) URL.revokeObjectURL(clipUrlRef.current);
+    clipUrlRef.current = null;
+    setClip(null);
   }
 
-  useEffect(() => () => clearDownload(), []);
+  useEffect(() => () => clearClip(), []);
 
   // Whatever synthesized up to this point is still worth keeping, whether
   // playback ran to the end or was cut short - stopping early must not throw
@@ -35,10 +81,23 @@ export function TextToSpeechPanel() {
     if (!playback?.buffers.length) return;
     const wav = encodeBuffersAsWav(playback.buffers);
     if (!wav) return;
-    if (downloadUrlRef.current) URL.revokeObjectURL(downloadUrlRef.current);
+    if (clipUrlRef.current) URL.revokeObjectURL(clipUrlRef.current);
     const url = URL.createObjectURL(wav);
-    downloadUrlRef.current = url;
-    setDownload({ url, filename: `khmermeet-speech-${Date.now()}.wav` });
+    clipUrlRef.current = url;
+    const duration = playback.buffers.reduce((sum, buffer) => sum + buffer.duration, 0);
+    setClip({ url, filename: `khmermeet-speech-${Date.now()}.wav`, peaks: computeWaveformPeaks(playback.buffers), duration });
+  }
+
+  function toggleClipPlayback() {
+    const audio = clipAudioRef.current;
+    if (!audio) return;
+    if (isClipPlaying) {
+      audio.pause();
+      setIsClipPlaying(false);
+    } else {
+      void audio.play();
+      setIsClipPlaying(true);
+    }
   }
 
   function stop() {
@@ -55,7 +114,7 @@ export function TextToSpeechPanel() {
     const clean = text.trim();
     if (!clean) return;
     stop();
-    clearDownload();
+    clearClip();
     unlockAnswerAudio();
     const request = ++requestRef.current;
     const isCurrent = () => request === requestRef.current;
@@ -128,13 +187,54 @@ export function TextToSpeechPanel() {
           </button>
         )}
 
-        {download ? (
-          <a className="kh-button-secondary" href={download.url} download={download.filename}>
-            <Download className="h-4 w-4" />
-            {t("ទាញយកឯកសារសំឡេង", "Download audio")}
-          </a>
-        ) : null}
       </div>
+
+      {clip ? (
+        <div className="flex items-center gap-3 rounded-2xl bg-[#0b1f1a] p-3 text-white">
+          <audio
+            ref={clipAudioRef}
+            src={clip.url}
+            className="hidden"
+            onTimeUpdate={(event) => {
+              const audio = event.currentTarget;
+              if (audio.duration) setClipProgress(audio.currentTime / audio.duration);
+            }}
+            onEnded={() => {
+              setIsClipPlaying(false);
+              setClipProgress(0);
+            }}
+          />
+          <button
+            type="button"
+            onClick={toggleClipPlayback}
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/10 transition hover:bg-white/20"
+            aria-label={isClipPlaying ? t("ផ្អាក", "Pause") : t("ចាក់", "Play")}
+          >
+            {isClipPlaying ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 translate-x-[1px]" />}
+          </button>
+          <div className="flex h-10 flex-1 items-end gap-[2px] overflow-hidden">
+            {clip.peaks.map((peak, index) => (
+              <span
+                key={index}
+                className={cn(
+                  "w-full shrink-0 rounded-full transition-colors",
+                  index / clip.peaks.length <= clipProgress ? "bg-emerald-400" : "bg-white/25"
+                )}
+                style={{ height: `${Math.max(10, peak * 100)}%` }}
+              />
+            ))}
+          </div>
+          <span className="shrink-0 text-xs text-white/60">{formatClipDuration(clip.duration)}</span>
+          <a
+            href={clip.url}
+            download={clip.filename}
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white"
+            aria-label={t("ទាញយកឯកសារសំឡេង", "Download audio")}
+          >
+            <Download className="h-4 w-4" />
+          </a>
+        </div>
+      ) : null}
 
       {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
     </section>
