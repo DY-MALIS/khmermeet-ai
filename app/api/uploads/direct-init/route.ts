@@ -1,5 +1,12 @@
 import { NextResponse } from "next/server";
-import { createStorageChunkedUploadTicket, createStorageUploadTicket, deleteStoredAudio, verifyChunkCleanupToken } from "@/lib/storage";
+import {
+  createStorageChunkedUploadTicket,
+  createStorageUploadTicket,
+  deleteStoredAudio,
+  findDuplicateAudioUrl,
+  recordAudioHash,
+  verifyChunkCleanupToken
+} from "@/lib/storage";
 import { AUDIO_PART_BYTES, MAX_DIRECT_AUDIO_BYTES } from "@/lib/chunked-audio";
 import { prisma } from "@/lib/prisma";
 import { getOptionalUser, isAdminEmail } from "@/lib/session";
@@ -14,6 +21,35 @@ function cleanExtension(value: unknown) {
   return ext || "webm";
 }
 
+// Shared by POST (prepare an upload) and PATCH (confirm one finished) -
+// both hand off bytes straight from the browser to object storage, so neither
+// ever sees the audio itself and both need the same answer to "is this
+// caller allowed to touch this meeting's recording".
+async function authorizeDirectUpload(body: Record<string, unknown>) {
+  const meetingId = typeof body.meetingId === "string" ? body.meetingId.trim() : "";
+  const user = await getOptionalUser();
+  if (!meetingId) {
+    if (!user) return NextResponse.json({ error: "Sign in is required to prepare an upload." }, { status: 401 });
+    return null;
+  }
+  const meeting = await prisma.meeting.findUnique({
+    where: { id: meetingId },
+    select: { status: true, createdAt: true, createdById: true, smartNote: true }
+  });
+  if (!meeting || !isRecentLiveMeeting(meeting)) {
+    return NextResponse.json({ error: "No live recording found for this upload." }, { status: 404 });
+  }
+  const hasOwnerAccess = Boolean(user) && (meeting.createdById === user?.id || isAdminEmail(user?.email));
+  if (!hasOwnerAccess && !verifyMeetingInviteToken(meeting.smartNote, body.room, body.inviteToken)) {
+    return NextResponse.json({ error: "Invite link is required to upload this recording." }, { status: 401 });
+  }
+  return null;
+}
+
+function isAudioHash(value: unknown): value is string {
+  return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+}
+
 export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => ({}));
@@ -21,23 +57,18 @@ export async function POST(request: Request) {
     if (size && (!Number.isSafeInteger(size) || size < 0 || size > MAX_DIRECT_AUDIO_BYTES)) {
       return NextResponse.json({ error: "The maximum recording size is 300 MiB." }, { status: 413 });
     }
-    const meetingId = typeof body.meetingId === "string" ? body.meetingId.trim() : "";
-    const user = await getOptionalUser();
-    if (meetingId) {
-      const meeting = await prisma.meeting.findUnique({
-        where: { id: meetingId },
-        select: { status: true, createdAt: true, createdById: true, smartNote: true }
-      });
-      if (!meeting || !isRecentLiveMeeting(meeting)) {
-        return NextResponse.json({ error: "No live recording found for this upload." }, { status: 404 });
-      }
-      const hasOwnerAccess = Boolean(user) && (meeting.createdById === user?.id || isAdminEmail(user?.email));
-      if (!hasOwnerAccess && !verifyMeetingInviteToken(meeting.smartNote, body.room, body.inviteToken)) {
-        return NextResponse.json({ error: "Invite link is required to upload this recording." }, { status: 401 });
-      }
-    } else if (!user) {
-      return NextResponse.json({ error: "Sign in is required to prepare an upload." }, { status: 401 });
+    const authError = await authorizeDirectUpload(body);
+    if (authError) return authError;
+
+    // The client hashes the recording before asking for an upload ticket.
+    // A match means these exact bytes were already saved (almost always a
+    // retry of this same upload) - hand back that audioUrl and skip
+    // issuing a ticket, so the browser never re-uploads it.
+    if (isAudioHash(body.hash)) {
+      const existingUrl = await findDuplicateAudioUrl(body.hash, size);
+      if (existingUrl) return NextResponse.json({ audioUrl: existingUrl, duplicate: true });
     }
+
     const ext = cleanExtension(body.ext);
     const filename = `${Date.now()}-${crypto.randomUUID()}.${ext}`;
     const mimeType = typeof body.mimeType === "string" && /^(audio|video)\/[a-z0-9.+-]+$/i.test(body.mimeType)
@@ -56,6 +87,30 @@ export async function POST(request: Request) {
       { error: error instanceof Error ? error.message : "Could not prepare a direct upload." },
       { status: 500 }
     );
+  }
+}
+
+// Called once the browser has finished uploading the recording straight to
+// S3 storage - the server never saw the bytes, so this is the only point it
+// can record the hash -> audioUrl mapping that lets the next retry of this
+// same upload skip re-uploading (see the hash check in POST above).
+export async function PATCH(request: Request) {
+  try {
+    const body = await request.json().catch(() => ({}));
+    const audioUrl = typeof body.audioUrl === "string" ? body.audioUrl.trim() : "";
+    const size = typeof body.size === "number" ? body.size : 0;
+    if (!isAudioHash(body.hash) || !audioUrl.startsWith("/api/storage/vault/audio/") || !Number.isSafeInteger(size) || size <= 0) {
+      return NextResponse.json({ error: "Invalid audio upload confirmation." }, { status: 400 });
+    }
+    const authError = await authorizeDirectUpload(body);
+    if (authError) return authError;
+
+    await recordAudioHash(body.hash, audioUrl, size);
+    return NextResponse.json({ ok: true });
+  } catch {
+    // Recording the hash is an optimization, not the upload itself - a
+    // failure here must never surface as a failed recording to the user.
+    return NextResponse.json({ ok: false });
   }
 }
 

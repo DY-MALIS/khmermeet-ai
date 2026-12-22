@@ -273,6 +273,19 @@ model AudioFile {
   fileName  String?
 }
 
+// Content-addressed index of audio already saved through lib/storage.ts's
+// save*Audio functions, keyed by a sha256 of the raw bytes. Checked before
+// every save so a retried/duplicate upload reuses the existing audioUrl
+// instead of writing a second copy of the same recording to storage, and
+// cleared alongside the object it points at in deleteStoredAudio so a hit
+// can never resolve to an audioUrl that no longer exists.
+model AudioBlobIndex {
+  hash      String   @id
+  audioUrl  String
+  size      Int
+  createdAt DateTime @default(now())
+}
+
 model Task {
   id           String    @id @default(cuid())
   meetingId    String

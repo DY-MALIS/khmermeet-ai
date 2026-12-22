@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "fs/promises";
 import { rm, unlink } from "fs/promises";
 import path from "path";
-import { createHmac, timingSafeEqual } from "crypto";
+import { createHash, createHmac, timingSafeEqual } from "crypto";
 import { DeleteObjectsCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import {
@@ -73,6 +73,13 @@ async function signLegacyObject(objectPath: string, expiresInSeconds: number) {
   }
   return `${url}/storage/v1${signedPath}`;
 }
+// Even a few seconds of real compressed speech lands well above this -
+// silence/near-silence is the only realistic way two unrelated recordings
+// end up byte-identical, and it typically encodes to a few KB at most. A
+// clip this small never enters or is matched against AudioBlobIndex, so a
+// meeting's audio object can only ever be shared with (and deleted by)
+// another meeting when there's essentially no way that was a coincidence.
+const MIN_DEDUPLICATED_AUDIO_BYTES = 32 * 1024;
 
 export type TranscriptionLanguageMode = "km" | "en" | "km-en";
 type TranscriptionOptions = {
@@ -556,6 +563,11 @@ export async function getStoredAudioSize(audioUrl: string) {
 export async function deleteStoredAudio(audioUrl: string | null | undefined) {
   const normalizedUrl = audioUrl?.trim();
   if (!normalizedUrl) return;
+  // Dropped first so a race with a concurrent duplicate save can only ever
+  // cause one extra copy to be written (the pre-existing cost this index is
+  // meant to reduce), never a dedup hit resolving to an audioUrl that's
+  // about to stop existing.
+  await forgetAudioHashForUrl(normalizedUrl);
 
   if (normalizedUrl.startsWith("/api/uploads/")) {
     const idOrName = path.basename(decodeURIComponent(normalizedUrl.split("?")[0]));
@@ -587,6 +599,23 @@ export async function deleteStoredAudio(audioUrl: string | null | undefined) {
 }
 
 export async function saveLocalAudio(file: File) {
+  const bytes = Buffer.from(await file.arrayBuffer());
+  // Two unrelated recordings of real speech essentially never hash the
+  // same, so in real traffic a match is almost always a retried/resubmitted
+  // save of the exact same recording - e.g. a client retry after a dropped
+  // response. Reusing the existing object instead of writing a second copy
+  // is what stops storage from accumulating duplicate audio over time (see
+  // AudioBlobIndex below). The one case that *can* collide for real is near-
+  // silent audio - a short clip that's mostly/entirely silence can encode to
+  // identical bytes across two completely unrelated recordings, and deleting
+  // one owner's meeting deletes the shared object out from under the
+  // other's (lib/actions.ts deletes every audioUrl a meeting owns). Below
+  // MIN_DEDUPLICATED_AUDIO_BYTES that's not a safe trade, so small clips
+  // skip the index entirely and are simply never deduplicated.
+  const hash = sha256Hex(bytes);
+  const duplicateUrl = await findDuplicateAudioUrl(hash, bytes.length);
+  if (duplicateUrl) return duplicateUrl;
+
   const ext = file.type.includes("video/mp4")
     ? "mp4"
     : file.type.includes("mp4")
@@ -597,10 +626,12 @@ export async function saveLocalAudio(file: File) {
           ? "mp3"
           : "audio";
   const name = `${Date.now()}-${crypto.randomUUID()}.${ext}`;
-  const bytes = Buffer.from(await file.arrayBuffer());
 
   const storedUrl = await saveAudioToStorage(name, file.type || "audio/webm", bytes);
-  if (storedUrl) return storedUrl;
+  if (storedUrl) {
+    await recordAudioHash(hash, storedUrl, bytes.length);
+    return storedUrl;
+  }
 
   if (process.env.VERCEL) {
     throw new Error("S3 Vault is not configured for new recordings.");
@@ -609,7 +640,63 @@ export async function saveLocalAudio(file: File) {
   await mkdir(uploadRoot, { recursive: true });
   const fullPath = getLocalAudioPath(name);
   await writeFile(fullPath, bytes);
-  return `/api/uploads/${name}`;
+  const url = `/api/uploads/${name}`;
+  await recordAudioHash(hash, url, bytes.length);
+  return url;
+}
+
+function sha256Hex(data: Buffer) {
+  return createHash("sha256").update(data).digest("hex");
+}
+
+// An index miss - including the table not existing yet on an older deploy -
+// is treated the same as "no duplicate found" rather than failing the save:
+// this index speeds up storage, it is never the record of truth for audio.
+// size gates out small/near-silent clips - see MIN_DEDUPLICATED_AUDIO_BYTES.
+export async function findDuplicateAudioUrl(hash: string, size: number) {
+  if (size < MIN_DEDUPLICATED_AUDIO_BYTES) return null;
+  try {
+    const existing = await prisma.audioBlobIndex.findUnique({ where: { hash } });
+    const audioUrl = existing?.audioUrl;
+    return audioUrl?.startsWith("/api/storage/vault/audio/") || audioUrl?.startsWith("/api/uploads/") ? audioUrl : null;
+  } catch (error) {
+    if (isMissingAudioBlobIndexTable(error)) await ensureAudioBlobIndexTable().catch(() => undefined);
+    return null;
+  }
+}
+
+export async function recordAudioHash(hash: string, audioUrl: string, size: number) {
+  if (size < MIN_DEDUPLICATED_AUDIO_BYTES) return;
+  try {
+    await prisma.audioBlobIndex.upsert({ where: { hash }, create: { hash, audioUrl, size }, update: { audioUrl, size } });
+  } catch (error) {
+    if (!isMissingAudioBlobIndexTable(error)) return;
+    await ensureAudioBlobIndexTable().catch(() => undefined);
+    await prisma.audioBlobIndex
+      .upsert({ where: { hash }, create: { hash, audioUrl, size }, update: { audioUrl, size } })
+      .catch(() => undefined);
+  }
+}
+
+async function forgetAudioHashForUrl(audioUrl: string) {
+  await prisma.audioBlobIndex.deleteMany({ where: { audioUrl } }).catch(() => undefined);
+}
+
+function isMissingAudioBlobIndexTable(error: unknown) {
+  const message = error instanceof Error ? error.message.toLowerCase() : "";
+  return message.includes("audioblobindex") && (message.includes("does not exist") || message.includes("not exist"));
+}
+
+async function ensureAudioBlobIndexTable() {
+  await prisma.$executeRawUnsafe(`
+    CREATE TABLE IF NOT EXISTS "AudioBlobIndex" (
+      "hash" TEXT NOT NULL,
+      "audioUrl" TEXT NOT NULL,
+      "size" INTEGER NOT NULL,
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "AudioBlobIndex_pkey" PRIMARY KEY ("hash")
+    )
+  `);
 }
 
 function s3StorageConfig() {
