@@ -21,16 +21,23 @@ type NavigationLabelKey =
   | "billing"
   | "settings";
 
+// Grouped by what the item is for, not the order features were added in:
+// overview, then ways to capture a meeting, then ways to review one, then
+// standalone voice tools, then account.
 const nav: Array<{ href: string; labelKey: NavigationLabelKey; icon: typeof BarChart3 }> = [
   { href: "/dashboard", labelKey: "dashboard", icon: BarChart3 },
-  { href: "/meetings/call", labelKey: "meetings", icon: Video },
+  // Capture
   { href: "/meetings/new", labelKey: "recorder", icon: CalendarPlus },
+  { href: "/meetings/call", labelKey: "meetings", icon: Video },
   { href: "/upload", labelKey: "upload", icon: UploadCloud },
+  // Review
+  { href: "/meetings", labelKey: "history", icon: History },
   { href: "/transcripts", labelKey: "transcript", icon: FileText },
   { href: "/summaries", labelKey: "aiSummary", icon: Bot },
-  { href: "/meetings", labelKey: "history", icon: History },
+  // Voice tools
   { href: "/voices", labelKey: "voices", icon: AudioLines },
   { href: "/text-to-speech", labelKey: "textToSpeech", icon: Volume2 },
+  // Account
   { href: "/billing", labelKey: "billing", icon: CreditCard },
   { href: "/settings", labelKey: "settings", icon: Settings }
 ];
