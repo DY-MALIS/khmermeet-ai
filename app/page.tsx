@@ -1,4 +1,3 @@
-import { redirect } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -19,10 +18,15 @@ import { SUPPORT_TELEGRAM_URL } from "@/lib/support-contact";
 import { BILLING_PLANS, FREE_SECONDS } from "@/lib/billing-plans";
 
 export default async function HomePage() {
-  if (await getOptionalUser().catch(() => null)) redirect("/dashboard");
+  const user = await getOptionalUser().catch(() => null);
   const { language } = await getServerUiText();
   const km = language === "km";
   const t = (kmText: string, enText: string) => (km ? kmText : enText);
+  // Always the homepage, signed in or not - a signed-in visitor just gets
+  // "Open app" instead of "Sign in" on every call-to-action here.
+  const primaryHref = user ? "/dashboard" : "/login";
+  const primaryLabel = t("បើកកម្មវិធី", "Open app");
+  const signInLabel = user ? primaryLabel : t("ចូលប្រើប្រាស់", "Sign in");
 
   const features = [
     {
@@ -79,8 +83,8 @@ export default async function HomePage() {
           </div>
           <div className="flex items-center gap-3">
             <LanguageSwitcher variant="auth" initialLanguage={language} />
-            <Link href="/login" className="kh-button-primary min-h-10 px-4 text-sm">
-              {t("ចូលប្រើប្រាស់", "Sign in")}
+            <Link href={primaryHref} className="kh-button-primary min-h-10 px-4 text-sm">
+              {signInLabel}
             </Link>
           </div>
         </div>
@@ -103,8 +107,8 @@ export default async function HomePage() {
             )}
           </p>
           <div className="mt-9 flex flex-wrap items-center gap-4">
-            <Link href="/login" className="kh-button-primary min-h-14 px-7 text-base">
-              {t("ចាប់ផ្ដើមប្រើប្រាស់ឥតគិតថ្លៃ", "Get started free")}
+            <Link href={primaryHref} className="kh-button-primary min-h-14 px-7 text-base">
+              {user ? primaryLabel : t("ចាប់ផ្ដើមប្រើប្រាស់ឥតគិតថ្លៃ", "Get started free")}
               <ArrowRight className="h-5 w-5" />
             </Link>
             <a href="#pricing" className="inline-flex min-h-14 items-center rounded-xl border border-white/30 px-6 text-base font-semibold text-white transition hover:border-white/60 hover:bg-white/10">
@@ -184,8 +188,8 @@ export default async function HomePage() {
             ))}
           </div>
           <div className="mt-10 text-center">
-            <Link href="/login" className="kh-button-primary mx-auto min-h-14 w-fit px-7 text-base">
-              {t("ចាប់ផ្ដើមដោយឥតគិតថ្លៃ", "Start for free")}
+            <Link href={primaryHref} className="kh-button-primary mx-auto min-h-14 w-fit px-7 text-base">
+              {user ? primaryLabel : t("ចាប់ផ្ដើមដោយឥតគិតថ្លៃ", "Start for free")}
               <ArrowRight className="h-5 w-5" />
             </Link>
           </div>
