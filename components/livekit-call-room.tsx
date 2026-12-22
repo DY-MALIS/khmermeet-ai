@@ -1425,6 +1425,15 @@ function LiveKitMeetingAgent({
     segmentStreamRef.current = null;
   }
 
+  // One entry per participant (local + each remote), never collapsed by
+  // name text: two people can easily share a display name - both are real
+  // "Participant" fallbacks when neither announced a name yet, or two
+  // identities reduce to the same cleaned string - and a Set keyed on the
+  // name string was silently merging them into one, undercounting the room.
+  // That made startServerRecording()'s speakers.length < expectedParticipants
+  // check fail forever for that exact pairing, not just while names were
+  // still arriving - confirmed live: a 2-person call stuck reporting "1/2"
+  // no matter how long the host waited before retrying.
   function getCurrentSpeakerNames() {
     const announcedNames = announcedSpeakerNamesRef.current;
     const names = [
@@ -1440,7 +1449,7 @@ function LiveKitMeetingAgent({
       )
     ];
 
-    return [...new Set(names.map((name) => name?.trim()).filter((name): name is string => Boolean(name)))].slice(0, 100);
+    return names.map((name) => name?.trim()).filter((name): name is string => Boolean(name)).slice(0, 100);
   }
 
   // Hidden fallback for the old mixed-track recorder; the visible UI now uses one Server Rec button.
