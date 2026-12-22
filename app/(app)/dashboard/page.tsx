@@ -1,221 +1,263 @@
 import Link from "next/link";
-import { Suspense } from "react";
-import { ArrowRight, BarChart3, CheckCircle2, Clock, FileAudio, Mic, ListTodo, Video } from "lucide-react";
+import {
+  ArrowRight, CalendarDays, CheckCircle2, Clock3, FileAudio2, FileText,
+  ListTodo, Mic, UploadCloud, Video
+} from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { EmptyState } from "@/components/ui";
 import { PersonalAssistant } from "@/components/personal-assistant";
 import { getServerUiText } from "@/lib/server-ui-text";
-import { startOfTodayInCambodia, sumSpeakingTimeBySpeaker } from "@/lib/meeting-analytics";
+import { startOfTodayInCambodia } from "@/lib/meeting-analytics";
+import { formatMeetingDuration } from "@/lib/time-format";
+import { localizedMeetingStatus } from "@/lib/localized-values";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-type SpeakerGroup = { speakerName: string | null; _sum: { startMs: number | null; endMs: number | null } };
+const dayMs = 86_400_000;
 
 export default async function DashboardPage() {
   const user = await requireUser();
-  const uiPromise = getServerUiText();
-  // Dashboard numbers describe this account, including when an admin can view
-  // other users' meetings elsewhere in the app.
+  const { language, text } = await getServerUiText();
+  const t = (km: string, en: string) => language === "km" ? km : en;
   const meetingWhere = { createdById: user.id };
   const taskWhere = { meeting: meetingWhere };
   const today = startOfTodayInCambodia();
-  // Start the transcript aggregate in parallel without making the main
-  // dashboard wait for it to finish.
-  const speakingTimePromise: Promise<SpeakerGroup[]> = prisma.meetingTranscriptSegment.groupBy({
-    by: ["speakerName"],
-    where: { ...taskWhere, speakerName: { not: null } },
-    _sum: { startMs: true, endMs: true }
-  }).catch(() => []);
-  const dataPromise = Promise.all([
+  const weekStart = new Date(today.getTime() - 6 * dayMs - 7 * 3_600_000);
+
+  const data = await Promise.all([
     prisma.meeting.count({ where: meetingWhere }),
+    prisma.meeting.count({ where: { ...meetingWhere, audioUrl: { not: null } } }),
+    prisma.meeting.count({ where: { ...meetingWhere, AND: [{ summary: { not: null } }, { summary: { not: "" } }] } }),
     prisma.meeting.findMany({
       where: meetingWhere,
-      select: { id: true, title: true, createdAt: true, _count: { select: { tasks: true } } },
+      select: { id: true, title: true, createdAt: true, status: true, _count: { select: { tasks: true } } },
       orderBy: { createdAt: "desc" },
       take: 5
     }),
-    prisma.task.count({ where: taskWhere }),
-    prisma.task.count({ where: { ...taskWhere, status: "completed" } }),
+    prisma.meeting.findMany({
+      where: { ...meetingWhere, audioUrl: { not: null } },
+      select: { id: true, title: true, createdAt: true, duration: true },
+      orderBy: { createdAt: "desc" },
+      take: 4
+    }),
+    prisma.meeting.findMany({
+      where: { ...meetingWhere, createdAt: { gte: weekStart } },
+      select: { createdAt: true }
+    }),
+    prisma.task.groupBy({ by: ["status"], where: taskWhere, _count: { _all: true } }),
     prisma.task.count({ where: { ...taskWhere, status: { not: "completed" }, deadline: { lt: today } } }),
     prisma.task.findMany({
       where: { ...taskWhere, status: { not: "completed" } },
-      select: { id: true, title: true, assigneeName: true, deadline: true },
-      orderBy: { createdAt: "desc" },
-      take: 6
-    }),
-    prisma.meeting.count({ where: { ...meetingWhere, AND: [{ summary: { not: null } }, { summary: { not: "" } }] } }),
-    prisma.meeting.aggregate({ where: { ...meetingWhere, duration: { gt: 0 } }, _avg: { duration: true } })
+      select: { id: true, title: true, assigneeName: true, deadline: true, meeting: { select: { id: true, title: true } } },
+      orderBy: [{ deadline: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }],
+      take: 5
+    })
   ])
-    .then(([meetingCount, meetings, taskCount, completedCount, overdueCount, pendingTasks, summarizedCount, durationStats]) =>
-      ({ meetingCount, meetings, taskCount, completedCount, overdueCount, pendingTasks, summarizedCount, durationStats, dbUnavailable: false }))
-    .catch(() => ({ meetingCount: 0, meetings: [], taskCount: 0, completedCount: 0, overdueCount: 0, pendingTasks: [], summarizedCount: 0, durationStats: null, dbUnavailable: true }));
-  const [{ language, text }, data] = await Promise.all([uiPromise, dataPromise]);
-  const t = (km: string, en: string) => language === "km" ? km : en;
-  const { meetingCount, meetings, taskCount, completedCount, overdueCount, pendingTasks, summarizedCount, durationStats, dbUnavailable } = data;
-  const stats = [
-    { label: text.totalMeetings, value: meetingCount, icon: FileAudio, tone: "bg-[#e0f5ed] text-[#087862]", accent: "bg-[#087862]" },
-    { label: text.totalTasks, value: taskCount, icon: ListTodo, tone: "bg-[#e2f2ef] text-[#0b7a70]", accent: "bg-[#0b7a70]" },
-    { label: text.completedStat, value: completedCount, icon: CheckCircle2, tone: "bg-[#e7f5e7] text-[#3e7e4b]", accent: "bg-[#3e7e4b]" },
-    { label: text.overdueStat, value: overdueCount, icon: Clock, tone: "bg-[#fff2dc] text-[#9b690d]", accent: "bg-[#e5ad33]" }
-  ];
+    .then(([meetingCount, audioCount, summaryCount, recentMeetings, recentAudio, weekMeetings, taskGroups, overdueCount, nextTasks]) => ({
+      meetingCount, audioCount, summaryCount, recentMeetings, recentAudio, weekMeetings, taskGroups, overdueCount, nextTasks, dbUnavailable: false
+    }))
+    .catch(() => ({
+      meetingCount: 0, audioCount: 0, summaryCount: 0, recentMeetings: [], recentAudio: [], weekMeetings: [],
+      taskGroups: [], overdueCount: 0, nextTasks: [], dbUnavailable: true
+    }));
 
-  const completionRate = taskCount ? Math.round(completedCount / taskCount * 100) : null;
-  const averageSeconds = durationStats?._avg.duration ?? null;
-  const avgMeetingMinutes = averageSeconds === null ? null : Math.round(averageSeconds / 60);
+  const statusCount = (status: string) => data.taskGroups.find((group) => group.status === status)?._count._all ?? 0;
+  const completedCount = statusCount("completed");
+  const inProgressCount = statusCount("in_progress");
+  const notStartedCount = statusCount("not_started");
+  const taskCount = data.taskGroups.reduce((total, group) => total + group._count._all, 0);
+  const openCount = taskCount - completedCount;
+  const completionRate = taskCount ? Math.round(completedCount / taskCount * 100) : 0;
+  const dayKey = (date: Date) => new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Phnom_Penh", year: "numeric", month: "2-digit", day: "2-digit"
+  }).format(date);
+  const activity = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(today.getTime() - (6 - index) * dayMs);
+    const key = dayKey(date);
+    return {
+      key,
+      label: new Intl.DateTimeFormat(language === "km" ? "km-KH" : "en-US", {
+        timeZone: "UTC", weekday: "short"
+      }).format(date),
+      count: data.weekMeetings.filter((meeting) => dayKey(meeting.createdAt) === key).length
+    };
+  });
+  const maxActivity = Math.max(1, ...activity.map((day) => day.count));
+  const weekCount = activity.reduce((total, day) => total + day.count, 0);
+  const dateFormat = (date: Date) => date.toLocaleDateString(language === "km" ? "km-KH" : "en-US", {
+    timeZone: "Asia/Phnom_Penh", day: "numeric", month: "short", year: "numeric"
+  });
 
   return (
-    <div className="space-y-8">
-      <header className="relative overflow-hidden rounded-[1.75rem] bg-gradient-to-r from-[#073f39] via-[#075b4e] to-[#0b8b6c] p-6 text-white shadow-xl shadow-[#073f39]/15 sm:p-8">
-        <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-28 h-64 w-64 rounded-full border-[42px] border-white/5" />
-        <div className="relative">
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#f5cb3f]">{text.welcome}</p>
-          <h1 className="mt-2 text-3xl font-black tracking-tight text-white sm:text-4xl">{text.dashboardTitle}</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-emerald-50/85">
-            {t("ថតប្រជុំ ផ្ទុកសំឡេង និងបំលែងការនិយាយជាខ្មែរ ឬអង់គ្លេសទៅជាកំណត់ត្រាមានរបៀប។", "Record meetings, upload audio, and turn Khmer or English speech into organized notes.")}
+    <div className="space-y-6 pb-8">
+      <header className="flex flex-col gap-4 rounded-[1.5rem] bg-[#073f39] p-5 text-white shadow-lg shadow-[#073f39]/10 sm:p-7 xl:flex-row xl:items-center xl:justify-between">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-200">{text.welcome}, {user.name}</p>
+          <h1 className="mt-2 text-2xl font-black sm:text-3xl">{text.dashboardTitle}</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-emerald-50/80">
+            {t("មើលការប្រជុំ ឯកសារសំឡេង និងកិច្ចការរបស់អ្នកនៅកន្លែងតែមួយ។", "Your meetings, recordings, and action items in one place.")}
           </p>
         </div>
+        <div className="flex flex-wrap gap-2">
+          <QuickLink href="/meetings/new" icon={Mic} label={text.startMeetingRecording} primary />
+          <QuickLink href="/upload" icon={UploadCloud} label={t("បញ្ចូលឯកសារថ្មី", "Upload a file")} />
+          <QuickLink href="/meetings/call" icon={Video} label={text.openVideoMeeting} />
+        </div>
       </header>
-      <section aria-labelledby="dashboard-actions-title" className="space-y-4">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-wide text-[#087862]">{t("កន្លែងធ្វើការ", "Workspace")}</p>
-          <h2 id="dashboard-actions-title" className="mt-1 text-xl font-black text-[#073f39] sm:text-2xl">{t("ចាប់ផ្ដើមការងារ", "Get started")}</h2>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Link href="/meetings/new" className="group rounded-[1.5rem] border border-[#d3e7df] bg-white p-6 shadow-sm shadow-[#073f39]/5 transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-[#073f39]/10">
-            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#087862] text-white shadow-md shadow-[#087862]/20">
-              <Mic className="h-6 w-6" />
-            </span>
-            <h3 className="mt-4 text-xl font-bold text-ink">{text.startMeetingRecording}</h3>
-            <p className="mt-2 text-sm leading-6 text-slate-500">{text.dashboardRecordDescription}</p>
-            <div className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-[#087862] transition group-hover:gap-3">
-              {t("ចាប់ផ្ដើមថត", "Start recording")}
-              <ArrowRight className="h-4 w-4" />
-            </div>
-          </Link>
-          <Link href="/meetings/call" className="group rounded-[1.5rem] border border-[#d3e7df] bg-white p-6 shadow-sm shadow-[#073f39]/5 transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-[#073f39]/10">
-            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#e1f3eb] text-[#087862]">
-              <Video className="h-6 w-6" />
-            </span>
-            <h3 className="mt-4 text-xl font-bold text-ink">{text.openVideoMeeting}</h3>
-            <p className="mt-2 text-sm leading-6 text-slate-500">{text.dashboardVideoDescription}</p>
-            <div className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-[#087862] transition group-hover:gap-3">
-              {t("បើកការហៅ", "Open call")}
-              <ArrowRight className="h-4 w-4" />
-            </div>
-          </Link>
-        </div>
-      </section>
-      {dbUnavailable ? (
-        <div className="rounded-lg border border-saffron/30 bg-saffron/10 p-4 text-sm text-ink">
-          {text.dashboardDbUnavailable}
-        </div>
-      ) : null}
-      {!dbUnavailable ? <section aria-label={t("ស្ថិតិសង្ខេប", "Overview statistics")} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {stats.map((stat) => (
-          <div className="relative overflow-hidden rounded-[1.4rem] border border-[#dbe9df] bg-white p-5 shadow-sm shadow-[#073f39]/5 transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-[#073f39]/10" key={stat.label}>
-            <div className={`absolute inset-x-0 top-0 h-1 ${stat.accent}`} />
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-slate-500">{stat.label}</p>
-              <span className={`rounded-xl p-2 ${stat.tone}`}><stat.icon className="h-5 w-5" /></span>
-            </div>
-            <p className="mt-5 text-4xl font-bold tracking-tight text-[#073f39]">{stat.value}</p>
-          </div>
-        ))}
-      </section> : null}
-      {!dbUnavailable ? (
-        <section className="overflow-hidden rounded-[1.5rem] border border-[#dbe9df] bg-white shadow-sm shadow-[#073f39]/5">
-          <div className="border-b border-[#dbe9df] bg-[#f3faf5] px-5 py-4">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase text-leaf">{t("ទិន្នន័យសង្ខេប", "Insights")}</p>
-              <h2 className="text-lg font-bold text-ink">{t("ទិន្នន័យកិច្ចប្រជុំ និងកិច្ចការ", "Meeting and task insights")}</h2>
-            </div>
-            <BarChart3 className="h-5 w-5 text-[#087862]" />
-          </div>
-          </div>
-          <div className="grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-4">
-            <AnalyticsTile label={t("កិច្ចប្រជុំមានសេចក្ដីសង្ខេប", "Meetings with summaries")} value={String(summarizedCount)} />
-            <AnalyticsTile label={t("អត្រាបញ្ចប់កិច្ចការ", "Task completion rate")} value={completionRate !== null ? `${completionRate}%` : "-"} />
-            <AnalyticsTile label={t("កិច្ចការមិនទាន់បញ្ចប់", "Pending tasks")} value={String(taskCount - completedCount)} />
-            <AnalyticsTile label={t("រយៈពេលប្រជុំដែលបានថតជាមធ្យម", "Average recorded meeting time")} value={avgMeetingMinutes !== null ? `${avgMeetingMinutes} ${t("នាទី", "min")}` : "-"} />
-          </div>
-          <Suspense fallback={<p className="px-5 pb-5 text-sm text-slate-500">{t("កំពុងទាញទិន្នន័យពេលនិយាយ...", "Loading speaking time...")}</p>}>
-            <DashboardSpeakingTime groupsPromise={speakingTimePromise} language={language} />
-          </Suspense>
-        </section>
-      ) : null}
-      {!dbUnavailable ? <PersonalAssistant /> : null}
-      {!dbUnavailable ? <div className="grid gap-5 xl:grid-cols-2">
-        <section className="overflow-hidden rounded-[1.5rem] border border-[#dbe9df] bg-white shadow-sm shadow-[#073f39]/5">
-          <div className="border-b border-[#dbe9df] bg-[#f3faf5] px-5 py-4">
-            <h2 className="text-lg font-bold">{text.recentMeetings}</h2>
-          </div>
-          <div className="p-5">
-          {meetings.length ? (
-            <div className="space-y-3">
-              {meetings.map((meeting) => (
-                <Link href={`/meetings/${meeting.id}`} key={meeting.id} className="group block rounded-xl border border-leaf/10 bg-white/65 p-3 transition hover:border-leaf/25 hover:bg-white/85 hover:shadow-sm">
-                  <p className="break-words font-semibold text-ink group-hover:text-leaf">{meeting.title}</p>
-                  <p className="text-sm text-slate-500">{meeting.createdAt.toLocaleDateString(language === "km" ? "km-KH" : "en-US", { timeZone: "Asia/Phnom_Penh" })} · {meeting._count.tasks} {text.tasksCount}</p>
-                </Link>
-              ))}
-            </div>
-          ) : <EmptyState title={text.noMeetingsYet} description={text.noMeetingsYetDescription} />}
-          </div>
-        </section>
-        <section className="overflow-hidden rounded-[1.5rem] border border-[#dbe9df] bg-white shadow-sm shadow-[#073f39]/5">
-          <div className="border-b border-[#dbe9df] bg-[#f3faf5] px-5 py-4">
-            <h2 className="text-lg font-bold">{text.pendingTasks}</h2>
-          </div>
-          <div className="p-5">
-          {pendingTasks.length ? (
-            <div className="space-y-3">
-              {pendingTasks.map((task) => (
-                <div key={task.id} className="rounded-xl border border-sky/10 bg-white/65 p-3">
-                  <p className="break-words font-semibold text-ink">{task.title}</p>
-                  <p className="text-sm text-slate-500">{task.assigneeName ?? text.unassigned} · {task.deadline?.toLocaleDateString(language === "km" ? "km-KH" : "en-US", { timeZone: "UTC" }) ?? text.noDueDate}</p>
+
+      {data.dbUnavailable ? (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-ink">{text.dashboardDbUnavailable}</div>
+      ) : (
+        <>
+          <section aria-label={t("ស្ថិតិសំខាន់ៗ", "Key metrics")} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <Metric href="/meetings" icon={CalendarDays} label={text.totalMeetings} value={data.meetingCount} hint={t("កិច្ចប្រជុំទាំងអស់", "All saved meetings")} />
+            <Metric href="/meetings/new" icon={FileAudio2} label={t("ឯកសារសំឡេង", "Saved audio")} value={data.audioCount} hint={t("ប្រជុំដែលមានសំឡេង", "Meetings with audio")} />
+            <Metric href="/tasks" icon={ListTodo} label={t("កិច្ចការត្រូវធ្វើ", "Open tasks")} value={openCount} hint={t("រង់ចាំ និងកំពុងធ្វើ", "Pending and in progress")} />
+            <Metric href="/tasks?overdue=true" icon={Clock3} label={text.overdueStat} value={data.overdueCount} hint={t("ត្រូវការតាមដាន", "Needs attention")} alert={data.overdueCount > 0} />
+          </section>
+
+          <div className="grid gap-4 xl:grid-cols-[1.35fr_1fr]">
+            <section className="rounded-[1.4rem] border border-[#dbe9df] bg-white p-5 shadow-sm sm:p-6">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wide text-[#087862]">{t("សកម្មភាព", "Activity")}</p>
+                  <h2 className="mt-1 text-xl font-bold text-ink">{t("កិច្ចប្រជុំក្នុង ៧ ថ្ងៃចុងក្រោយ", "Meetings in the last 7 days")}</h2>
                 </div>
-              ))}
-            </div>
-          ) : <EmptyState title={text.noPendingTasks} description={text.noPendingTasksDescription} />}
+                <span className="rounded-xl bg-[#e5f5ec] px-3 py-2 text-xl font-black text-[#087862]">{weekCount}</span>
+              </div>
+              <div className="mt-6 grid h-44 grid-cols-7 items-end gap-2 border-b border-slate-200 pb-2 sm:gap-4">
+                {activity.map((day) => (
+                  <div key={day.key} className="flex h-full flex-col items-center justify-end gap-2">
+                    <span className="text-xs font-bold text-slate-600">{day.count || ""}</span>
+                    <div className="w-full max-w-12 rounded-t-lg bg-[#0b9274]" style={{ height: `${day.count ? Math.max(12, day.count / maxActivity * 112) : 5}px`, opacity: day.count ? 1 : 0.18 }} />
+                    <span className="text-xs text-slate-500">{day.label}</span>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-4 text-sm text-slate-500">{weekCount ? t("បង្ហាញតាមថ្ងៃដែលបានបង្កើតកិច្ចប្រជុំ។", "Based on when each meeting was created.") : t("មិនទាន់មានកិច្ចប្រជុំក្នុង ៧ ថ្ងៃចុងក្រោយទេ។", "No meetings in the last 7 days.")}</p>
+            </section>
+
+            <section className="rounded-[1.4rem] border border-[#dbe9df] bg-white p-5 shadow-sm sm:p-6">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wide text-[#087862]">{t("ការតាមដាន", "Progress")}</p>
+                  <h2 className="mt-1 text-xl font-bold text-ink">{t("វឌ្ឍនភាពកិច្ចការ", "Task progress")}</h2>
+                </div>
+                <span className="text-2xl font-black text-[#087862]">{completionRate}%</span>
+              </div>
+              <div className="mt-5 h-3 overflow-hidden rounded-full bg-slate-100">
+                <div className="h-full rounded-full bg-[#0b9274]" style={{ width: `${completionRate}%` }} />
+              </div>
+              <div className="mt-5 space-y-3">
+                <ProgressRow label={text.completedStat} value={completedCount} color="bg-[#0b9274]" />
+                <ProgressRow label={text.inProgress} value={inProgressCount} color="bg-[#65b8a4]" />
+                <ProgressRow label={text.notStarted} value={notStartedCount} color="bg-[#d5e6dc]" />
+              </div>
+              <div className="mt-5 border-t border-slate-100 pt-4">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-slate-500">{t("មានសេចក្ដីសង្ខេប", "Meetings summarized")}</span>
+                  <span className="font-bold text-ink">{data.summaryCount} / {data.meetingCount}</span>
+                </div>
+                <Link href="/summaries" className="mt-3 inline-flex items-center gap-1 text-sm font-bold text-[#087862] hover:underline">{t("មើលសេចក្ដីសង្ខេប", "View summaries")} <ArrowRight className="h-4 w-4" /></Link>
+              </div>
+            </section>
           </div>
-        </section>
-      </div> : null}
+
+          <div className="grid gap-4 xl:grid-cols-2">
+            <DashboardPanel title={text.recentMeetings} href="/meetings" action={t("មើលទាំងអស់", "View all")}>
+              {data.recentMeetings.length ? (
+                <div className="divide-y divide-slate-100">
+                  {data.recentMeetings.map((meeting) => (
+                    <Link key={meeting.id} href={`/meetings/${meeting.id}`} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0 hover:text-[#087862]">
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-[#087862]"><FileText className="h-5 w-5" /></span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold text-ink">{meeting.title}</span>
+                        <span className="text-xs text-slate-500">{dateFormat(meeting.createdAt)} · {meeting._count.tasks} {text.tasksCount}</span>
+                      </span>
+                      <span className="hidden rounded-full bg-slate-100 px-2 py-1 text-xs text-slate-600 sm:inline">{localizedMeetingStatus(meeting.status, language)}</span>
+                      <ArrowRight className="h-4 w-4 shrink-0 text-slate-400" />
+                    </Link>
+                  ))}
+                </div>
+              ) : <EmptyState title={text.noMeetingsYet} description={text.noMeetingsYetDescription} />}
+            </DashboardPanel>
+            <DashboardPanel title={t("កិច្ចការបន្ទាប់", "Next action items")} href="/tasks" action={t("មើលកិច្ចការ", "View tasks")}>
+              {data.nextTasks.length ? (
+                <div className="divide-y divide-slate-100">
+                  {data.nextTasks.map((task) => {
+                    const overdue = Boolean(task.deadline && task.deadline < today);
+                    return (
+                      <Link key={task.id} href={`/meetings/${task.meeting.id}`} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                        <span className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl ${overdue ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-[#087862]"}`}><CheckCircle2 className="h-4 w-4" /></span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-semibold text-ink">{task.title}</span>
+                          <span className="block truncate text-xs text-slate-500">{task.meeting.title} · {task.assigneeName || text.unassigned}</span>
+                        </span>
+                        <span className={`shrink-0 text-xs font-semibold ${overdue ? "text-amber-700" : "text-slate-500"}`}>{task.deadline ? dateFormat(task.deadline) : text.noDueDate}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              ) : <EmptyState title={text.noPendingTasks} description={text.noPendingTasksDescription} />}
+            </DashboardPanel>
+          </div>
+
+          <DashboardPanel title={t("សំឡេងថ្មីៗ", "Recent audio")} href="/meetings/new" action={t("មើលការថត", "View recordings")}>
+            {data.recentAudio.length ? (
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                {data.recentAudio.map((meeting) => (
+                  <Link key={meeting.id} href={`/meetings/${meeting.id}`} className="rounded-xl border border-slate-100 bg-slate-50 p-4 transition hover:border-emerald-300 hover:bg-white">
+                    <FileAudio2 className="h-5 w-5 text-[#087862]" />
+                    <p className="mt-3 truncate font-semibold text-ink">{meeting.title}</p>
+                    <p className="mt-1 text-xs text-slate-500">{dateFormat(meeting.createdAt)} · {formatMeetingDuration(meeting.duration)}</p>
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-slate-500">
+                <span>{t("មិនទាន់មានឯកសារសំឡេងដែលបានរក្សាទុកទេ។", "No saved audio yet.")}</span>
+                <Link href="/upload" className="font-bold text-[#087862] hover:underline">{t("បញ្ចូលឯកសារដំបូង", "Upload your first file")}</Link>
+              </div>
+            )}
+          </DashboardPanel>
+          <PersonalAssistant />
+        </>
+      )}
     </div>
   );
 }
 
-function AnalyticsTile({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-xl border border-[#dbe9df] bg-white p-4 transition hover:-translate-y-0.5 hover:shadow-md">
-      <p className="text-xs text-slate-500">{label}</p>
-      <p className="mt-2 text-2xl font-bold text-ink">{value}</p>
-    </div>
-  );
+function QuickLink({ href, icon: Icon, label, primary = false }: { href: string; icon: typeof Mic; label: string; primary?: boolean }) {
+  return <Link href={href} className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition ${primary ? "bg-white text-[#075548] hover:bg-emerald-50" : "border border-white/25 bg-white/10 text-white hover:bg-white/20"}`}><Icon className="h-4 w-4" />{label}</Link>;
 }
 
-async function DashboardSpeakingTime({ groupsPromise, language }: { groupsPromise: Promise<SpeakerGroup[]>; language: "km" | "en" }) {
-  const speakingTime = sumSpeakingTimeBySpeaker(await groupsPromise).slice(0, 5);
-  if (!speakingTime.length) return null;
-  const t = (km: string, en: string) => language === "km" ? km : en;
-  const maxSeconds = speakingTime[0].seconds || 1;
-
+function Metric({ href, icon: Icon, label, value, hint, alert = false }: { href: string; icon: typeof Mic; label: string; value: number; hint: string; alert?: boolean }) {
   return (
-    <div className="px-5 pb-5">
-      <p className="mb-2 text-sm font-bold text-ink">{t("ពេលនិយាយតាមឈ្មោះ (ការថតតាមម៉ាស៊ីនមេ)", "Speaking time by named speaker (server recordings)")}</p>
-      <div className="space-y-2">
-        {speakingTime.map((speaker) => (
-          <div key={speaker.name} className="flex items-center gap-3 rounded-xl border border-leaf/10 bg-white/70 px-3 py-2 shadow-sm">
-            <span className="w-28 shrink-0 truncate text-xs text-slate-600">{speaker.name}</span>
-            <div className="h-2 flex-1 rounded-full bg-slate-100">
-              <div className="h-2 rounded-full bg-leaf" style={{ width: `${(speaker.seconds / maxSeconds) * 100}%` }} />
-            </div>
-            <span className="w-20 shrink-0 text-right text-xs text-slate-500">{speaker.seconds < 60 ? `${speaker.seconds} ${t("វិនាទី", "sec")}` : `${Math.round(speaker.seconds / 60)} ${t("នាទី", "min")}`}</span>
-          </div>
-        ))}
+    <Link href={href} className="group rounded-[1.35rem] border border-[#dbe9df] bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-[#84c9b4] hover:shadow-md">
+      <div className="flex items-start justify-between gap-2">
+        <span className="text-sm font-semibold text-slate-600">{label}</span>
+        <span className={`grid h-9 w-9 place-items-center rounded-xl ${alert ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-[#087862]"}`}><Icon className="h-5 w-5" /></span>
       </div>
-    </div>
+      <p className="mt-3 text-4xl font-black tracking-tight text-ink">{value}</p>
+      <p className="mt-1 flex items-center justify-between text-xs text-slate-500">{hint}<ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></p>
+    </Link>
+  );
+}
+
+function ProgressRow({ label, value, color }: { label: string; value: number; color: string }) {
+  return <div className="flex items-center gap-2 text-sm"><span className={`h-2.5 w-2.5 rounded-full ${color}`} /><span className="flex-1 text-slate-600">{label}</span><span className="font-bold text-ink">{value}</span></div>;
+}
+
+function DashboardPanel({ title, href, action, children }: { title: string; href: string; action: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-[1.4rem] border border-[#dbe9df] bg-white p-5 shadow-sm sm:p-6">
+      <div className="mb-5 flex items-center justify-between gap-3">
+        <h2 className="text-lg font-bold text-ink">{title}</h2>
+        <Link href={href} className="inline-flex shrink-0 items-center gap-1 text-sm font-bold text-[#087862] hover:underline">{action}<ArrowRight className="h-4 w-4" /></Link>
+      </div>
+      {children}
+    </section>
   );
 }
