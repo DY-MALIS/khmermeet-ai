@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/session";
-import { listSupabaseStorageFolder } from "@/lib/storage";
+import { listStorageFolder } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -9,11 +9,11 @@ export async function GET(request: Request) {
   try {
     await requireUser();
     const prefix = new URL(request.url).searchParams.get("prefix")?.trim() || "";
-    if (!prefix.startsWith("livekit-egress/") || prefix.includes("..")) {
+    if (!prefix.startsWith("vault/livekit-egress/") || prefix.includes("..")) {
       return NextResponse.json({ error: "Invalid segments prefix." }, { status: 400 });
     }
 
-    const segments = await listSupabaseStorageFolder(prefix);
+    const segments = await listStorageFolder(prefix);
     return NextResponse.json({ segments });
   } catch (error) {
     return NextResponse.json(

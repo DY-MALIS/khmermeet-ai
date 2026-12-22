@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import {
-  createSupabaseChunkedUploadTicket,
-  createSupabaseUploadTicket,
+  createStorageChunkedUploadTicket,
+  createStorageUploadTicket,
   deleteStoredAudio,
   findDuplicateAudioUrl,
   recordAudioHash,
@@ -22,7 +22,7 @@ function cleanExtension(value: unknown) {
 }
 
 // Shared by POST (prepare an upload) and PATCH (confirm one finished) -
-// both hand off bytes straight from the browser to Supabase, so neither
+// both hand off bytes straight from the browser to object storage, so neither
 // ever sees the audio itself and both need the same answer to "is this
 // caller allowed to touch this meeting's recording".
 async function authorizeDirectUpload(body: Record<string, unknown>) {
@@ -75,8 +75,8 @@ export async function POST(request: Request) {
       ? body.mimeType
       : ext === "mp3" ? "audio/mpeg" : ext === "mp4" ? "video/mp4" : ext === "m4a" ? "audio/mp4" : "audio/webm";
     const ticket = size > AUDIO_PART_BYTES
-      ? await createSupabaseChunkedUploadTicket(size, mimeType)
-      : await createSupabaseUploadTicket(filename);
+      ? await createStorageChunkedUploadTicket(size, mimeType)
+      : await createStorageUploadTicket(filename);
     if (!ticket) {
       return NextResponse.json({ error: "Object storage is not configured on this server." }, { status: 501 });
     }
@@ -91,7 +91,7 @@ export async function POST(request: Request) {
 }
 
 // Called once the browser has finished uploading the recording straight to
-// Supabase - the server never saw the bytes, so this is the only point it
+// S3 storage - the server never saw the bytes, so this is the only point it
 // can record the hash -> audioUrl mapping that lets the next retry of this
 // same upload skip re-uploading (see the hash check in POST above).
 export async function PATCH(request: Request) {
@@ -99,7 +99,7 @@ export async function PATCH(request: Request) {
     const body = await request.json().catch(() => ({}));
     const audioUrl = typeof body.audioUrl === "string" ? body.audioUrl.trim() : "";
     const size = typeof body.size === "number" ? body.size : 0;
-    if (!isAudioHash(body.hash) || !audioUrl.startsWith("/api/storage/") || !Number.isSafeInteger(size) || size <= 0) {
+    if (!isAudioHash(body.hash) || !audioUrl.startsWith("/api/storage/vault/audio/") || !Number.isSafeInteger(size) || size <= 0) {
       return NextResponse.json({ error: "Invalid audio upload confirmation." }, { status: 400 });
     }
     const authError = await authorizeDirectUpload(body);

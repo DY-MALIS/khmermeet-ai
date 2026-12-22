@@ -114,6 +114,8 @@ export function RecordingPanel() {
   const chunks = useRef<Blob[]>([]);
   const recordingAudioContextRef = useRef<AudioContext | null>(null);
   const micMonitorFrameRef = useRef<number | null>(null);
+  const micTestRef = useRef<{ stream: MediaStream; context: AudioContext; frame: number | null } | null>(null);
+  const micTestGenerationRef = useRef(0);
   const maxMicLevelRef = useRef(0);
   const maxRawMicLevelRef = useRef(0);
   const inputGainRef = useRef<GainNode | null>(null);
@@ -126,6 +128,7 @@ export function RecordingPanel() {
   const [title, setTitle] = useState("");
   const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState("");
+  const [recordingSource, setRecordingSource] = useState<"microphone" | "system">("microphone");
   const manuallySelectedMicRef = useRef(false);
   const [findingDevices, setFindingDevices] = useState(false);
   // null until "show connected" has been pressed; then the real microphones
@@ -134,6 +137,10 @@ export function RecordingPanel() {
   const [bluetoothNotice, setBluetoothNotice] = useState<{ tone: "ok" | "warn"; text: string } | null>(null);
   const [activeMicLabel, setActiveMicLabel] = useState("");
   const [micLevel, setMicLevel] = useState(0);
+  const [micTestLevel, setMicTestLevel] = useState(0);
+  const [micTestLabel, setMicTestLabel] = useState("");
+  const [micTestActive, setMicTestActive] = useState(false);
+  const [micTestStarting, setMicTestStarting] = useState(false);
   const [rawMicLevel, setRawMicLevel] = useState(0);
   const [micDiagnostics, setMicDiagnostics] = useState<string[]>([]);
   // Live, not part of micDiagnostics: those lines are a snapshot taken when
@@ -171,7 +178,10 @@ export function RecordingPanel() {
     if (saved) setSelectedDeviceId(saved);
     void loadAudioDevices();
 
-    return () => cleanupRecording();
+    return () => {
+      stopMicTest();
+      cleanupRecording();
+    };
     // cleanupRecording only touches refs and should run once on unmount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -355,6 +365,7 @@ export function RecordingPanel() {
     selectedDevice?.label && isBluetoothDevice(selectedDevice.label) ? selectedDevice.label : "";
 
   function rememberMicrophone(deviceId: string, manual = true) {
+    stopMicTest();
     if (manual) manuallySelectedMicRef.current = true;
     setSelectedDeviceId(deviceId);
     setActiveMicLabel("");
@@ -405,6 +416,69 @@ export function RecordingPanel() {
         : "The selected microphone could not be opened. Reconnect it and select it again.");
     }
     throw lastError;
+  }
+
+  function stopMicTest() {
+    micTestGenerationRef.current += 1;
+    const test = micTestRef.current;
+    micTestRef.current = null;
+    if (test) {
+      if (test.frame !== null) cancelAnimationFrame(test.frame);
+      test.stream.getTracks().forEach((track) => track.stop());
+      void test.context.close().catch(() => undefined);
+    }
+    setMicTestActive(false);
+    setMicTestStarting(false);
+    setMicTestLevel(0);
+  }
+
+  async function startMicTest() {
+    stopMicTest();
+    const generation = micTestGenerationRef.current;
+    setError("");
+    setMicTestStarting(true);
+    let stream: MediaStream | null = null;
+    let context: AudioContext | null = null;
+    try {
+      stream = await openMicrophoneStream();
+      if (generation !== micTestGenerationRef.current) return;
+      const track = stream.getAudioTracks()[0];
+      if (!track) throw new Error("No microphone audio track was opened.");
+      setMicTestLabel(track?.label || text.defaultMicrophone);
+      track.onended = () => stopMicTest();
+      context = new AudioContext();
+      await context.resume();
+      if (generation !== micTestGenerationRef.current) return;
+      const source = context.createMediaStreamSource(stream);
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 1024;
+      source.connect(analyser);
+      const data = new Float32Array(analyser.fftSize);
+      const test = { stream, context, frame: null as number | null };
+      micTestRef.current = test;
+      stream = null;
+      context = null;
+      setMicTestActive(true);
+      setMicTestStarting(false);
+      void loadAudioDevices();
+      const updateLevel = () => {
+        if (micTestRef.current !== test) return;
+        analyser.getFloatTimeDomainData(data);
+        let sum = 0;
+        for (const value of data) sum += value * value;
+        setMicTestLevel(Math.min(1, Math.sqrt(sum / data.length) * 12));
+        test.frame = requestAnimationFrame(updateLevel);
+      };
+      updateLevel();
+    } catch (cause) {
+      if (generation === micTestGenerationRef.current) {
+        setError(cause instanceof Error && !(cause instanceof DOMException) ? cause.message : describeMicError(cause, language));
+        setMicTestStarting(false);
+      }
+    } finally {
+      stream?.getTracks().forEach((track) => track.stop());
+      if (context) void context.close().catch(() => undefined);
+    }
   }
 
   // Read back what the track actually granted rather than guessing from the
@@ -660,6 +734,7 @@ export function RecordingPanel() {
   }
 
   async function start() {
+    stopMicTest();
     setError("");
     setQuietWarning("");
     // A recording that ended by error rather than by the stop button can
@@ -680,6 +755,32 @@ export function RecordingPanel() {
       setError(text.secureContextRequired);
       return;
     }
+    if (recordingSource === "system") {
+      if (!navigator.mediaDevices?.getDisplayMedia) {
+        setError(language === "km" ? "Browser នេះមិនអាចថតសំឡេងកុំព្យូទ័របានទេ។" : "This browser cannot capture computer audio.");
+        return;
+      }
+      try {
+        // A display picker needs a direct user gesture. Ask before any fetch
+        // so Chrome can offer tab/screen audio instead of rejecting the call.
+        const display = await navigator.mediaDevices.getDisplayMedia({
+          video: true,
+          audio: true,
+          systemAudio: "include"
+        } as DisplayMediaStreamOptions);
+        displayStreamRef.current = display;
+        if (display.getAudioTracks().length === 0) {
+          throw new Error(language === "km"
+            ? "មិនមានសំឡេងពីអ្វីដែលបាន share ទេ។ សូមជ្រើស Chrome tab ហើយបើក «Share tab audio»។"
+            : "The shared source has no audio. Choose a Chrome tab and enable Share tab audio.");
+        }
+      } catch (cause) {
+        cleanupRecording();
+        if (cause instanceof DOMException && (cause.name === "NotAllowedError" || cause.name === "AbortError")) return;
+        setError(cause instanceof Error ? cause.message : String(cause));
+        return;
+      }
+    }
     try {
       const response = await fetch("/api/billing/quota", { cache: "no-store" });
       if (!response.ok) throw new Error("Could not check the monthly audio limit.");
@@ -689,11 +790,14 @@ export function RecordingPanel() {
       }
       monthlyRecordingLimitMsRef.current = Math.min(MAX_MEETING_DURATION_MS, (quota.remainingSeconds ?? 12 * 60 * 60) * 1000);
     } catch (cause) {
+      cleanupRecording();
       setError(cause instanceof Error ? cause.message : "Could not check audio allowance.");
       return;
     }
     try {
-      let rawStream = await openMicrophoneStream();
+      let rawStream = recordingSource === "system"
+        ? new MediaStream([displayStreamRef.current!.getAudioTracks()[0]])
+        : await openMicrophoneStream();
       let [track] = rawStream.getAudioTracks();
       // Held from the moment the microphone opens, so that a failure while
       // building the audio graph below still leaves cleanupRecording a
@@ -714,7 +818,14 @@ export function RecordingPanel() {
       // for exactly that device, never ran at all. So build the graph first:
       // its input gain stage measures this microphone and makes up whatever
       // it is short, whether or not the device granted anything.
-      try {
+      if (recordingSource === "system") {
+        // Record the shared audio unchanged; microphone speech processing
+        // would compress music, videos, and meeting playback unnecessarily.
+        analyser = await buildLevelAnalyserFallback(rawStream).catch(() => undefined);
+        displayStreamRef.current?.getVideoTracks()[0]?.addEventListener("ended", () => {
+          if (recorder.current?.state === "recording" || recorder.current?.state === "paused") stop();
+        }, { once: true });
+      } else try {
         const audioGraph = await buildRecordingAudioGraph(rawStream);
         recordingStream = audioGraph.recordingStream;
         processedStreamRef.current = recordingStream;
@@ -749,8 +860,8 @@ export function RecordingPanel() {
       }
       setVoiceProcessingActive(usedVoiceProcessing);
       streamRef.current = rawStream;
-      setActiveMicLabel(track?.label || text.defaultMicrophone);
-      await loadAudioDevices();
+      setActiveMicLabel(recordingSource === "system" ? (language === "km" ? "សំឡេងកុំព្យូទ័រ" : "Computer/tab audio") : track?.label || text.defaultMicrophone);
+      if (recordingSource === "microphone") await loadAudioDevices();
       setMicDiagnostics(describeMicTrack(track, Boolean(rawAnalyser), usedVoiceProcessing));
       if (analyser) startMicMonitor(analyser, rawAnalyser);
       // startMicMonitor clears the previous monitor's gain ref. Install this
@@ -836,6 +947,7 @@ export function RecordingPanel() {
       setState("recording");
       await requestRecordingWakeLock();
     } catch (error) {
+      cleanupRecording();
       setError(error instanceof Error && !(error instanceof DOMException) ? error.message : describeMicError(error, language));
     }
   }
@@ -1091,7 +1203,26 @@ export function RecordingPanel() {
         </label>
       </div>
 
+      <label className="mb-4 block space-y-1">
+        <span className="text-sm font-semibold text-slate-600">
+          {language === "km" ? "ប្រភពសំឡេងសម្រាប់ថត" : "Audio source to record"}
+        </span>
+        <select
+          className="kh-input"
+          value={recordingSource}
+          onChange={(event) => {
+            stopMicTest();
+            setRecordingSource(event.target.value as "microphone" | "system");
+          }}
+          disabled={state === "recording" || state === "paused" || uploading}
+        >
+          <option value="microphone">{language === "km" ? "មីក្រូហ្វូន" : "Microphone"}</option>
+          <option value="system">{language === "km" ? "សំឡេងកុំព្យូទ័រ ឬ Chrome tab" : "Computer or Chrome tab audio"}</option>
+        </select>
+      </label>
+
         <div className="mb-5 grid gap-4 sm:grid-cols-[1fr_240px]">
+        {recordingSource === "microphone" ? (
         <div className="block space-y-2">
           <label className="block space-y-1">
             <span className="text-sm font-semibold text-slate-600">{text.microphone}</span>
@@ -1128,6 +1259,23 @@ export function RecordingPanel() {
               Bluetooth
             </button>
           </div>
+          <button
+            className="kh-button-secondary w-full justify-center px-3"
+            type="button"
+            onClick={() => micTestActive ? stopMicTest() : void startMicTest()}
+            disabled={micTestStarting || state === "recording" || state === "paused" || uploading}
+          >
+            {micTestStarting
+              ? language === "km" ? "កំពុងបើកមីក្រូហ្វូន..." : "Opening microphone..."
+              : micTestActive
+                ? language === "km" ? "បញ្ឈប់ការសាកមីក្រូហ្វូន" : "Stop microphone test"
+                : language === "km" ? "សាកមីក្រូហ្វូនមុនថត" : "Test microphone before recording"}
+          </button>
+          {micTestActive ? (
+            <p className="text-xs font-semibold text-leaf">
+              {language === "km" ? "កំពុងសាក៖ " : "Testing: "}{micTestLabel}
+            </p>
+          ) : null}
           <p className="text-xs text-slate-500">
             {text.microphoneSetupHelp}
           </p>
@@ -1136,7 +1284,7 @@ export function RecordingPanel() {
               {language === "km" ? "បានជ្រើសសម្រាប់ការថតបន្ទាប់៖ " : "Selected for the next recording: "}{selectedDevice.label || text.defaultMicrophone}
             </p>
           ) : null}
-          {activeMicLabel && state !== "idle" ? (
+          {activeMicLabel && (state === "recording" || state === "paused") ? (
             <p className="text-xs text-slate-500">
               {text.usingMicrophone}: {activeMicLabel}
               {voiceProcessingActive ? ` ${text.deviceVoiceProcessing}` : ""}
@@ -1207,33 +1355,44 @@ export function RecordingPanel() {
             </p>
           ) : null}
         </div>
+        ) : (
+          <div className="rounded-lg border border-leaf/30 bg-leaf/10 p-3 text-sm leading-6 text-ink">
+            {language === "km"
+              ? "ពេលចុច «ចាប់ផ្តើមថត» Chrome នឹងឱ្យជ្រើស tab ឬអេក្រង់។ សូមបើក «Share tab audio» ឬ «Share system audio»។ របៀបនេះថតតែសំឡេងពីអ្វីដែល share មិនថតមីក្រូហ្វូនទេ។"
+              : "When you start, Chrome will ask which tab or screen to share. Turn on Share tab audio or Share system audio. This mode records the shared audio only, not the microphone."}
+          </div>
+        )}
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-3">
             <p className="text-sm font-semibold text-slate-600">{text.inputLevel}</p>
-            {state === "recording" ? (
+            {state === "recording" || micTestActive ? (
               <span className="text-xs font-semibold tabular-nums text-slate-500">
-                {Math.round(micLevel * 100)}%
+                {Math.round((state === "recording" ? micLevel : micTestLevel) * 100)}%
               </span>
             ) : null}
           </div>
           <div className="h-10 rounded-lg border border-slate-200 bg-white p-1.5 shadow-inner">
             <div
               className={`h-full rounded-md transition-colors duration-150 ${
-                state !== "recording" ? "bg-slate-200" : micLevel >= 0.12 ? "bg-leaf" : "bg-saffron"
+                state !== "recording" && !micTestActive ? "bg-slate-200" : (state === "recording" ? micLevel : micTestLevel) >= 0.12 ? "bg-leaf" : "bg-saffron"
               }`}
-              style={{ width: state === "recording" ? `${Math.max(2, Math.round(micLevel * 100))}%` : "0%" }}
+              style={{ width: state === "recording" || micTestActive ? `${Math.max(2, Math.round((state === "recording" ? micLevel : micTestLevel) * 100))}%` : "0%" }}
             />
           </div>
           <p className="text-xs text-slate-500">
-            {state === "recording"
-              ? micLevel >= 0.12
+            {state === "recording" || micTestActive
+              ? (state === "recording" ? micLevel : micTestLevel) >= 0.12
                 ? text.inputGood
-                : micLevel >= 0.025
+                : (state === "recording" ? micLevel : micTestLevel) >= 0.025
                   ? text.inputWeak
                   : text.inputVeryWeak
               : state === "paused"
                 ? text.recordingPaused
-                : text.startRecordingToTestMic}
+                : recordingSource === "system"
+                  ? language === "km" ? "កម្រិតសំឡេងនឹងបង្ហាញពេលចាប់ផ្តើមថត។" : "The audio level appears when recording starts."
+                  : language === "km"
+                    ? "ចុច «សាកមីក្រូហ្វូនមុនថត» ដើម្បីមើលកម្រិតសំឡេងចូល។"
+                    : "Select Test microphone before recording to see the live input level."}
           </p>
           {state === "recording" && seconds >= 5 && micLevel < 0.025 ? (
             <p className="rounded-md border border-amber-300 bg-amber-50 p-2 text-xs font-semibold text-amber-900">

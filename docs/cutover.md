@@ -1,0 +1,34 @@
+# Supabase cutover (prepared, not deployed)
+
+This checkout is the migration candidate. The current production app remains on Supabase until a separately verified cutover. No Supabase objects should be deleted during this work.
+
+## Target
+
+- Neon Managed PostgreSQL holds the full Prisma application database, including the existing `User.id` values and all ownership relationships.
+- Better Auth handles Google sign-in against the copied `User` table. Google must report a verified email before an existing row is linked. The OAuth callback URL is `/api/auth/callback/google` on the final app domain.
+- A private Neon Object Storage bucket holds **new** recordings. New object keys start with `vault/audio/` and are referenced by `/api/storage/vault/audio/...` URLs. The owner approved Neon Free on 2026-12-22 as the current production target; moving new recordings to Daun Penh Cloud can be planned separately.
+- Existing `/api/storage/audio/...` URLs remain Supabase recordings. The app can request them using server-only legacy credentials if Supabase Storage becomes available. A 402/restricted response means the old recording is temporarily unavailable; it is not copied or removed by this code.
+
+## Before switching production
+
+1. Create the Neon PostgreSQL branch and Neon Object Storage bucket. Record the endpoint, region, and bucket name. Configure CORS on the bucket for the app origin, `PUT`, and `Content-Type` so direct browser uploads can use presigned URLs.
+2. Create a staging deployment with the variables in `.env.example`. Put database, Better Auth, Google, S3, and legacy Supabase secrets only in the hosting provider's server-side environment settings. Set `NEXTAUTH_URL` to the exact staging URL while testing. Use a distinct `BETTER_AUTH_SECRET` with sufficient entropy.
+3. Export a consistent backup of the complete Supabase PostgreSQL application data. Restore into the new PostgreSQL database; keep all primary keys. Compare counts for every application table, check foreign keys, and sample users, meetings, transcript segments, and their audio URLs. Do not run `prisma db push` against the populated production target without reviewing its SQL changes. Production Supabase may lack `_prisma_migrations`, so do not blindly replay the repository's initial migration with `prisma migrate deploy`.
+4. Apply only the reviewed schema additions needed by Better Auth (`User.emailVerified`, `User.image`, `User.updatedAt`, `Session`, `Account`, `Verification`) to the restored copy. Confirm Better Auth can read and write those tables. Keep the source database intact.
+5. Configure a Google OAuth client for the staging and final domains. Test sign-in with an existing Google user and confirm the same `User.id` owns the same meetings. Test sign-out and unauthorized access as well.
+6. Test a new short recording and a chunked recording. Confirm objects are in the bucket under `vault/audio/`, playback requires an owned meeting, and failed-upload cleanup never touches Supabase. Test a restored old meeting; while Supabase is restricted, report it as unavailable without modifying its database URL.
+7. Verify new database backups, Neon Object Storage capacity, and upload/download limits. Then switch production database and auth settings together. Keep the original Supabase database and recordings as rollback copies.
+
+## Later legacy recording migration
+
+When Supabase Storage is accessible, copy each referenced old object, including every part of a chunk manifest, into the new bucket. Verify byte counts and hashes before changing a meeting or segment URL. Update only that verified URL to `/api/storage/vault/audio/...` in a transaction. Keep the original Supabase object for rollback until the full inventory and playback are checked.
+
+The last live audit already found missing Storage objects referenced by 11 meetings and 4 transcript segments after manual folder deletion. Recheck the exact inventory and recover those objects from a backup if available before claiming a complete migration.
+
+## Status as of 2026-12-22
+
+- Neon PostgreSQL already holds a copy of production data, verified against live Supabase: Users 25/25, Meetings 118/118, MeetingTranscriptSegment 10/10, Meetings with `audioUrl` 113/113.
+- Neon Object Storage was approved for new recordings. On 2026-12-22, the configured bucket passed object listing, a temporary object write/readback/delete, and a production-origin browser PUT preflight. Free currently includes 5 GB of Object Storage per project; monitor usage and move to a paid plan or another provider before reaching the limit.
+- `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` in `.env` are placeholders, not real Google Cloud Console credentials. `NEXTAUTH_URL` is still `localhost:3000`. Vercel production has a Google client ID and secret configured; its client ID matches the existing `khmermeet local migration` OAuth client. That client already has `https://khmermeet.angkorgate.ai/api/auth/callback/google` as an Authorized redirect URI. The separate `khmermeet` client was also updated with that callback on 2026-12-22 while identifying the production client. A production sign-in test is still required.
+- The read-only Neon check found 25 users, 118 meetings, no ownerless meetings, and the Better Auth tables. It does not establish that the copied database remains synchronized with any later production writes.
+- Supabase Storage usage at the time of this check: 210 objects, ~2.76 GB in the `meeting-recordings` bucket — over its plan limit, which is the proximate cause of the outage driving this migration.

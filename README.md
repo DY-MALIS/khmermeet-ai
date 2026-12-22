@@ -1,5 +1,7 @@
 # KhmerMeet AI
 
+> Migration candidate for Neon PostgreSQL, Better Auth Google sign-in, and Daun Penh Cloud S3 Vault (S3-compatible). See [the cutover plan](docs/cutover.md) and [.env.example](.env.example). This checkout has not been deployed. The historical MVP setup below is retained for reference and does not describe the current production deployment.
+
 KhmerMeet AI is a production-minded MVP for Cambodian teams to record meetings, paste or generate transcripts, create Khmer/English summaries, extract action tasks, assign owners, set deadlines, and track progress.
 
 ## Features

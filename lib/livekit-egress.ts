@@ -27,7 +27,7 @@ const liveKitEgressEnvNames = [
 
 export function getLiveKitEgressSetupStatus() {
   const missingVariables: string[] = liveKitEgressEnvNames.filter((name) => !process.env[name]?.trim());
-  if (!process.env.LIVEKIT_EGRESS_S3_BUCKET?.trim() && !process.env.SUPABASE_STORAGE_BUCKET?.trim()) {
+  if (!process.env.LIVEKIT_EGRESS_S3_BUCKET?.trim() && !process.env.STORAGE_BUCKET?.trim()) {
     missingVariables.push("LIVEKIT_EGRESS_S3_BUCKET");
   }
 
@@ -35,7 +35,7 @@ export function getLiveKitEgressSetupStatus() {
     ready: missingVariables.length === 0,
     missingVariables,
     setupHint:
-      "Server Rec needs LiveKit Egress plus S3-compatible storage. In Vercel, add Supabase Storage S3 endpoint, access key, secret, and bucket variables, then redeploy."
+      "Server Rec needs LiveKit Egress plus S3-compatible storage. In Vercel, add the object storage S3 endpoint, access key, secret, and bucket variables, then redeploy."
   };
 }
 
@@ -72,8 +72,8 @@ export async function listLiveKitParticipantNames(room: string) {
 function egressS3Upload() {
   const accessKey = requiredEnv("LIVEKIT_EGRESS_S3_ACCESS_KEY");
   const secret = requiredEnv("LIVEKIT_EGRESS_S3_SECRET");
-  const bucket = process.env.LIVEKIT_EGRESS_S3_BUCKET?.trim() || process.env.SUPABASE_STORAGE_BUCKET?.trim();
-  if (!bucket) throw new Error("LIVEKIT_EGRESS_S3_BUCKET or SUPABASE_STORAGE_BUCKET is not configured.");
+  const bucket = process.env.LIVEKIT_EGRESS_S3_BUCKET?.trim() || process.env.STORAGE_BUCKET?.trim();
+  if (!bucket) throw new Error("LIVEKIT_EGRESS_S3_BUCKET or STORAGE_BUCKET is not configured.");
 
   return new S3Upload({
     accessKey,
@@ -167,7 +167,7 @@ async function startTrackEgressJob(
 export async function startLiveKitRoomRecording(room: string, title?: string) {
   const recordingStartedAt = Date.now();
   const timestamp = new Date(recordingStartedAt).toISOString().replace(/[:.]/g, "-");
-  const recordingBase = `livekit-egress/${safeSegment(room)}/${timestamp}-${safeSegment(title || room)}`;
+  const recordingBase = `vault/livekit-egress/${safeSegment(room)}/${timestamp}-${safeSegment(title || room)}`;
   const filepath = `${recordingBase}.m4a`;
 
   const client = egressClient();

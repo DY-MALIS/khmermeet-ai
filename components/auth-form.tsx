@@ -2,15 +2,15 @@
 
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
-import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { authClient } from "@/lib/auth-client";
 import { useBilingualText } from "@/lib/display-language";
 import type { DisplayLanguage } from "@/lib/navigation-labels";
 
-// Unlike a NextAuth native-form POST, Supabase's OAuth flow starts client-side:
-// signInWithOAuth() asks Supabase for the actual Google consent-screen URL
-// (it isn't a fixed, linkable path) and only then navigates there. The
-// redirectTo lands back on our own /auth/callback route, which exchanges the
-// one-time code for a real session.
+// Better Auth's signIn.social() asks our own /api/auth/[...all] route for the
+// actual Google consent-screen URL (it isn't a fixed, linkable path) and only
+// then navigates there. callbackURL is where Better Auth lands the browser
+// after Google redirects back and the session cookie is set - no separate
+// callback route of our own is needed, unlike the old Supabase flow.
 export function GoogleSignInButton({ callbackUrl, initialLanguage = "km" }: { callbackUrl: string; initialLanguage?: DisplayLanguage }) {
   const t = useBilingualText(initialLanguage);
   const [pending, setPending] = useState(false);
@@ -26,18 +26,18 @@ export function GoogleSignInButton({ callbackUrl, initialLanguage = "km" }: { ca
         onClick={async () => {
           setPending(true);
           setError(null);
-          const supabase = createSupabaseBrowserClient();
-          const { error: oauthError } = await supabase.auth.signInWithOAuth({
-            provider: "google",
-            options: {
-              redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(callbackUrl)}`,
-              // Signing out of KhmerMeet does not end the browser's Google
-              // session. Ask Google to show the account chooser on each login.
-              queryParams: { prompt: "select_account" }
+          try {
+            const { error: oauthError } = await authClient.signIn.social({
+              provider: "google",
+              callbackURL: callbackUrl,
+              errorCallbackURL: "/login"
+            });
+            if (oauthError) {
+              setError(oauthError.message ?? "Sign-in failed.");
+              setPending(false);
             }
-          });
-          if (oauthError) {
-            setError(oauthError.message);
+          } catch {
+            setError("Could not connect to the sign-in service. Please try again.");
             setPending(false);
           }
         }}

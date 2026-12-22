@@ -3,21 +3,71 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model User {
-  id           String             @id @default(cuid())
-  name         String
-  email        String             @unique
-  subscribed   SubscriptionStatus @default(FALSE)
-  billing      BillingAccount?
+  id            String             @id @default(cuid())
+  name          String
+  email         String             @unique
+  // Added for Better Auth (replaces Supabase Auth) - it owns this table
+  // directly via a modelName mapping rather than a separate auth table, so
+  // the existing id/ownership model (Meeting.createdById etc.) is unchanged.
+  emailVerified Boolean            @default(false)
+  image         String?
+  updatedAt     DateTime           @default(now()) @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+  subscribed    SubscriptionStatus @default(FALSE)
+  billing       BillingAccount?
   manualPayments ManualPayment[]
-  createdAt    DateTime           @default(now())
-  meetings     Meeting[]
-  voiceSamples VoiceSample[]
-  usageCharges UsageCharge[]
+  createdAt     DateTime           @default(now())
+  meetings      Meeting[]
+  voiceSamples  VoiceSample[]
+  usageCharges  UsageCharge[]
+}
+
+// Better Auth's own bookkeeping tables (session/account/verification) - see
+// lib/auth.ts. Field names match Better Auth's defaults exactly, so no
+// `fields` remapping is needed, only `modelName` to point at these.
+model Session {
+  id        String   @id @default(cuid())
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+}
+
+model Verification {
+  id         String    @id @default(cuid())
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime? @default(now())
+  updatedAt  DateTime? @updatedAt
 }
 
 model UsageCharge {
@@ -31,6 +81,77 @@ model UsageCharge {
   createdAt DateTime @default(now())
 
   @@index([userId, periodKey, kind])
+}
+
+model LiveUsageSession {
+  id            String    @id @db.Uuid
+  userId        String
+  room          String
+  identity      String
+  startedAt     DateTime?
+  baseSeconds   Int       @default(0)
+  endedAt       DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([endedAt, createdAt])
+}
+
+model TelegramConnection {
+  userId      String   @id
+  chatId      String   @unique
+  enabled     Boolean  @default(true)
+  connectedAt DateTime @default(now())
+  lastError   String?
+}
+
+model TelegramLink {
+  userId    String   @id
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model TelegramReminder {
+  id        String   @id @default(cuid())
+  userId    String
+  taskId    String
+  dueOn     DateTime
+  status    String   @default("attempted")
+  error     String?
+  createdAt DateTime @default(now())
+
+  @@unique([taskId, dueOn])
+  @@index([userId, createdAt])
+}
+
+model IntegrationConnection {
+  userId          String
+  provider        String
+  accessToken     String
+  refreshToken    String?
+  expiresAt       DateTime?
+  externalAccount String?
+  updatedAt       DateTime @updatedAt
+
+  @@id([userId, provider])
+}
+
+model IntegrationOAuthState {
+  tokenHash String   @id
+  userId    String
+  provider  String
+  expiresAt DateTime
+}
+
+model IntegrationArtifact {
+  id         String   @id @default(cuid())
+  userId     String
+  provider   String
+  sourceId   String
+  externalId String
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, provider, sourceId])
 }
 
 model BillingAccount {
@@ -75,6 +196,19 @@ model ManualPayment {
   @@index([userId, createdAt])
 }
 
+model BillingAuditEvent {
+  id           String   @id @default(cuid())
+  actorUserId  String
+  targetUserId String
+  action       String
+  paymentId    String?
+  plan         String?
+  createdAt    DateTime @default(now())
+
+  @@index([targetUserId, createdAt])
+  @@index([actorUserId, createdAt])
+}
+
 enum SubscriptionStatus {
   TRUE
   FALSE
@@ -101,6 +235,15 @@ model Meeting {
   updatedAt          DateTime                   @updatedAt
 }
 
+model AudioArchiveCleanup {
+  id        String   @id @default(cuid())
+  meetingId String
+  oldUrl    String
+  createdAt DateTime @default(now())
+
+  @@index([meetingId])
+}
+
 model Decision {
   id         String    @id @default(cuid())
   meetingId  String
@@ -114,6 +257,10 @@ model Decision {
   updatedAt  DateTime  @updatedAt
 }
 
+// `meetingId`, `url`, `fileName` exist on the live production table but were
+// never added to any schema.prisma in any branch (DB-level drift, found via
+// live introspection during the Neon migration) - kept here to avoid losing
+// data in those columns.
 model AudioFile {
   id        String   @id @default(cuid())
   filename  String
@@ -121,6 +268,9 @@ model AudioFile {
   data      Bytes
   size      Int
   createdAt DateTime @default(now())
+  meetingId String?
+  url       String?
+  fileName  String?
 }
 
 // Content-addressed index of audio already saved through lib/storage.ts's
@@ -274,4 +424,3 @@ model VoiceSample {
   @@unique([ownerId, sourceKey])
   @@index([ownerId])
 }
-

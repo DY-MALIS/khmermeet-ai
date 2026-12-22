@@ -5,7 +5,7 @@ export const MAX_DIRECT_AUDIO_BYTES = 300 * 1024 * 1024;
 // Vercel Functions cap response bodies at 4.5 MB. Audio playback uses ranges.
 export const MAX_AUDIO_RESPONSE_BYTES = 4 * 1024 * 1024;
 
-const manifestPathPattern = /^audio\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\/manifest\.chunks\.json$/;
+const manifestPathPattern = /^(?:vault\/)?audio\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\/manifest\.chunks\.json$/;
 
 export type ChunkedAudioManifest = {
   kind: "khmermeet-chunked-audio";

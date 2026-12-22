@@ -4,6 +4,7 @@ import { LanguageSwitcher } from "@/components/language-switcher";
 import { getServerUiText } from "@/lib/server-ui-text";
 import { SUPPORT_TELEGRAM_URL } from "@/lib/support-contact";
 import { getOptionalUser } from "@/lib/session";
+import { safeLoginDestination } from "@/lib/auth-redirect";
 import { redirect } from "next/navigation";
 
 // Kept in the HTML so a delayed static stylesheet cannot leave the sign-in
@@ -110,7 +111,7 @@ function LotusOrnament() {
 export default async function LoginPage({
   searchParams
 }: {
-  searchParams: Promise<{ error?: string; from?: string }>;
+  searchParams: Promise<{ error?: string; from?: string; callbackUrl?: string }>;
 }) {
   const params = await searchParams;
   if (await getOptionalUser().catch(() => null)) redirect("/dashboard");
@@ -191,7 +192,7 @@ export default async function LoginPage({
             </div>
 
             <div className="login-card-action mt-9">
-              <LoginForm errorCode={params.error ?? null} callbackUrl={params.from || "/dashboard"} initialLanguage={language} />
+              <LoginForm errorCode={params.error ?? null} callbackUrl={safeLoginDestination(params.callbackUrl || params.from)} initialLanguage={language} />
             </div>
 
             <div className="login-divider my-7 flex items-center gap-4 text-xs font-semibold text-slate-500">

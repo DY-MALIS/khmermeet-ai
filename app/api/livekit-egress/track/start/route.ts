@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     if (!room || !identity || !recordingBase || !Number.isFinite(recordingStartedAt)) {
       return NextResponse.json({ error: "room, identity, recordingBase, and recordingStartedAt are required." }, { status: 400 });
     }
-    if (!recordingBase.startsWith("livekit-egress/") || recordingBase.includes("..")) {
+    if (!recordingBase.startsWith("vault/livekit-egress/") || recordingBase.includes("..")) {
       return NextResponse.json({ error: "Invalid recordingBase." }, { status: 400 });
     }
 
