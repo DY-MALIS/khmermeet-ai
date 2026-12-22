@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Check } from "lucide-react";
 import { BILLING_PLANS, FREE_SECONDS, type PaidPlan } from "@/lib/billing-plans";
+import { includedPlanFeatures } from "@/lib/plan-features";
 import { SUPPORT_TELEGRAM_URL } from "@/lib/support-contact";
 
 type Quota = {
@@ -47,12 +48,7 @@ export function DashboardBillingCard({ quota, language, isAdmin = false }: { quo
   const pending = submitted || quota.manualPaymentStatus === "pending";
   const adminPreview = isAdmin && quota.plan === "unlimited";
   const canSelectPlan = quota.plan === "free" || adminPreview;
-  const features = [
-    t("សួរ AI អំពីអត្ថបទប្រជុំ", "Ask AI about your meeting transcript"),
-    t("សង្ខេបប្រជុំ និងបង្កើតបញ្ជីកិច្ចការ", "Meeting summaries and action items"),
-    t("បកប្រែភាសាខ្មែរ និងអង់គ្លេស", "Khmer and English translation"),
-    t("នាំចេញជា PowerPoint, Word និង Excel", "Export to PowerPoint, Word and Excel")
-  ];
+  const features = includedPlanFeatures(language);
 
   async function cardPayment(endpoint: "checkout" | "portal") {
     setBusy(true); setError("");

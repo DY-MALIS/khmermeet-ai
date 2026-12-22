@@ -21,6 +21,7 @@ import { getOptionalUser } from "@/lib/session";
 import { getServerUiText } from "@/lib/server-ui-text";
 import { SUPPORT_TELEGRAM_URL } from "@/lib/support-contact";
 import { BILLING_PLANS, FREE_SECONDS } from "@/lib/billing-plans";
+import { includedPlanFeatures } from "@/lib/plan-features";
 
 export default async function HomePage() {
   const user = await getOptionalUser().catch(() => null);
@@ -73,6 +74,7 @@ export default async function HomePage() {
   ];
 
   const paidPlans = (["starter", "plus", "premium"] as const).map((id) => ({ id, ...BILLING_PLANS[id] }));
+  const planFeatures = includedPlanFeatures(language);
   const heroWaveform = [45, 70, 55, 90, 35, 60, 85, 50, 65, 40, 75, 55, 95, 45, 60, 80, 35, 65, 50, 70];
 
   return (
@@ -225,7 +227,7 @@ export default async function HomePage() {
             <p className="text-sm font-bold text-[#0b9872]">{t("គម្រោង និងតម្លៃ", "SIMPLE PRICING")}</p>
             <h2 className="mt-3 text-3xl font-black text-[#103d34] sm:text-4xl">{t("ចាប់ផ្ដើមដោយឥតគិតថ្លៃ", "Start free. Grow with your team.")}</h2>
             <p className="mt-4 text-sm leading-7 text-[#60776e]">
-              {t("គ្រប់គម្រោងមានមុខងារ AI ដូចគ្នា។ តម្លៃខុសគ្នាតាមចំនួនម៉ោង Upload និង LiveKit។", "All plans include the same AI features. Prices differ by upload and LiveKit hours.")}
+              {t("គ្រប់គម្រោងអាចប្រើមុខងារខាងក្រោមដូចគ្នា។ កូតា Upload និង LiveKit ខុសគ្នាតាមគម្រោង។", "Every plan includes the features listed below. Upload and LiveKit allowances vary by plan.")}
             </p>
           </div>
           <div className="mt-11 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -236,6 +238,10 @@ export default async function HomePage() {
               <div className="my-5 h-px bg-[#cde5d7]" />
               <span className="block text-sm leading-7">{t("Upload សំឡេង/វីដេអូ", "Audio/video upload")}: <strong>{FREE_SECONDS / 60} {t("នាទីនិយាយ", "spoken minutes")}</strong></span>
               <span className="block text-sm leading-7">{t("ប្រជុំផ្ទាល់ LiveKit", "LiveKit meetings")}: <strong>{FREE_SECONDS / 60} {t("នាទីប្រជុំ", "meeting minutes")}</strong></span>
+              <p className="mt-5 border-t border-[#cde5d7] pt-4 text-sm font-bold text-[#087862]">{t("មុខងាររួមបញ្ចូល", "Included in this plan")}</p>
+              <ul className="mt-3 space-y-2">
+                {planFeatures.map((feature) => <li key={feature} className="flex items-start gap-2 text-sm leading-6 text-[#36574e]"><CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-[#087862]" />{feature}</li>)}
+              </ul>
             </div>
             {paidPlans.map((plan) => (
               <div key={plan.id} className="rounded-2xl border border-[#deebe3] bg-white p-6 shadow-sm">
@@ -244,6 +250,10 @@ export default async function HomePage() {
                 <div className="my-5 h-px bg-[#e3ede7]" />
                 <span className="block text-sm leading-7">{t("Upload សំឡេង/វីដេអូ", "Audio/video upload")}: <strong>{plan.uploadSeconds / 3600} {t("ម៉ោងនិយាយ", "spoken hours")}</strong></span>
                 <span className="block text-sm leading-7">{t("ប្រជុំផ្ទាល់ LiveKit", "LiveKit meetings")}: <strong>{plan.liveSeconds / 3600} {t("ម៉ោងប្រជុំ", "meeting hours")}</strong></span>
+                <p className="mt-5 border-t border-[#e3ede7] pt-4 text-sm font-bold text-[#087862]">{t("មុខងាររួមបញ្ចូល", "Included in this plan")}</p>
+                <ul className="mt-3 space-y-2">
+                  {planFeatures.map((feature) => <li key={feature} className="flex items-start gap-2 text-sm leading-6 text-[#36574e]"><CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-[#087862]" />{feature}</li>)}
+                </ul>
               </div>
             ))}
           </div>
