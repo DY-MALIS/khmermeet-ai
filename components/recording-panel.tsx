@@ -2,6 +2,7 @@
 
 import { CheckCircle2, Mic, Moon, Pause, Play, RotateCcw, Square, Sun } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { createPortal } from "react-dom";
 import { useDisplayLanguage } from "@/lib/display-language";
 import { uiText } from "@/lib/ui-translations";
@@ -1497,7 +1498,7 @@ export function RecordingPanel() {
           ) : savedMeetingId ? (
             <p className="flex items-center gap-2 text-sm text-leaf">
               <CheckCircle2 className="h-4 w-4" />
-              {text.savedDone} <a className="font-semibold underline" href={`/meetings/${savedMeetingId}`}>{text.viewMeeting}</a>
+              {text.savedDone} <Link className="font-semibold underline" href={`/meetings/${savedMeetingId}`}>{text.viewMeeting}</Link>
             </p>
           ) : null}
           {transcriptionProgress ? <p className="text-sm text-slate-500">{transcriptionProgress}</p> : null}

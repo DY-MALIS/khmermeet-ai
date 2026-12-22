@@ -1,4 +1,5 @@
 import { Sparkles, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { createStudioProject, deleteStudioProject } from "@/lib/studio-actions";
@@ -52,9 +53,9 @@ export default async function StudioPage() {
           {projects.map((project) => (
             <article className="kh-card p-5" key={project.id}>
               <div className="mb-4 flex items-start justify-between gap-3">
-                <a href={`/studio/${project.id}`} className="text-lg font-bold text-ink hover:text-leaf">
+                <Link href={`/studio/${project.id}`} className="text-lg font-bold text-ink hover:text-leaf">
                   {project.title}
-                </a>
+                </Link>
                 <form action={deleteStudioProject}>
                   <input type="hidden" name="id" value={project.id} />
                   <ActionButton className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600">

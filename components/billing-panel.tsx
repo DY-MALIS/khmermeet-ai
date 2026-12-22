@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { BILLING_PLANS, type PaidPlan } from "@/lib/billing-plans";
 
 type Quota = {
@@ -78,9 +79,9 @@ export function BillingPanel({ quota, isAdmin, unlimitedUsers }: { quota: Quota;
         <p className="mt-1 text-slate-500">កំណត់ឡើងវិញ៖ {new Date(quota.periodEnd).toLocaleDateString("km-KH")}</p>
       </div>
       {quota.plan === "free" && (
-        <a href="/dashboard" className="inline-block rounded-lg bg-leaf px-5 py-3 font-semibold text-white">
+        <Link href="/dashboard" className="inline-block rounded-lg bg-leaf px-5 py-3 font-semibold text-white">
           មើលគម្រោង $15 / $25 / $35 នៅ Dashboard
-        </a>
+        </Link>
       )}
       {quota.plan === "pro" && quota.billingMethod === "card" && (
         <button type="button" disabled={busy} onClick={() => void goToBilling("portal")} className="rounded-lg bg-leaf px-5 py-3 font-semibold text-white disabled:opacity-50">

@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { cache } from "react";
 import { auth } from "@/lib/auth";
 
 const adminEmails = new Set([
@@ -36,7 +37,7 @@ export async function requireUser() {
 // auto-links a Google sign-in to an existing User row by email, so there is
 // no separate "create the matching Prisma row" step the way
 // app/auth/callback/route.ts used to need for Supabase.
-export async function getOptionalUser() {
+export const getOptionalUser = cache(async function getOptionalUser() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user) return null;
   const { id, name, email } = session.user;
@@ -46,4 +47,4 @@ export async function getOptionalUser() {
     email,
     isAdmin: isAdminEmail(email)
   };
-}
+});

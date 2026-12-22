@@ -1,4 +1,4 @@
-/* eslint-disable @next/next/no-html-link-for-pages */
+import Link from "next/link";
 import { Trash2 } from "lucide-react";
 import { RecordingPanel } from "@/components/recording-panel";
 import { deleteMeeting } from "@/lib/actions";
@@ -18,6 +18,7 @@ export default async function NewMeetingPage() {
   const recordings = await prisma.meeting
     .findMany({
       where: { ...ownerWhere(user), audioUrl: { not: null } },
+      select: { id: true, title: true, createdAt: true, duration: true, audioUrl: true },
       orderBy: { createdAt: "desc" },
       take: 8
     })
@@ -31,16 +32,16 @@ export default async function NewMeetingPage() {
           <h1 className="mt-2 text-3xl font-black tracking-tight text-white sm:text-4xl">{text.newMeeting}</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-emerald-50/85">{text.newMeetingDescription}</p>
         </div>
-        <a className="relative z-10 inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-white/30 bg-white/10 px-4 py-2 text-sm font-bold text-white transition hover:bg-white/20" href="/meetings/call">{text.openVideoMeeting}</a>
+        <Link className="relative z-10 inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-white/30 bg-white/10 px-4 py-2 text-sm font-bold text-white transition hover:bg-white/20" href="/meetings/call">{text.openVideoMeeting}</Link>
       </div>
       <RecordingPanel />
-      <a href="/upload" className="kh-card flex items-center justify-between gap-3 p-4 transition hover:border-leaf/40 hover:shadow-md sm:p-5">
+      <Link href="/upload" className="kh-card flex items-center justify-between gap-3 p-4 transition hover:border-leaf/40 hover:shadow-md sm:p-5">
         <div>
           <p className="text-sm font-semibold text-leaf">{text.externalUploadEyebrow}</p>
           <p className="font-bold text-ink">{text.externalUploadTitle}</p>
         </div>
         <span className="kh-button-secondary shrink-0">{text.externalUploadCta}</span>
-      </a>
+      </Link>
       <section className="kh-card p-5 sm:p-6">
         <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -48,7 +49,7 @@ export default async function NewMeetingPage() {
             <h2 className="text-xl font-bold text-ink">{text.savedRecordingsTitle}</h2>
             <p className="mt-1 text-sm text-slate-500">{text.savedRecordingsDescription}</p>
           </div>
-          <a className="kh-button-secondary" href="/meetings">{text.viewAllHistory}</a>
+          <Link className="kh-button-secondary" href="/meetings">{text.viewAllHistory}</Link>
         </div>
         {recordings.length ? (
           <div className="space-y-3">
@@ -56,9 +57,9 @@ export default async function NewMeetingPage() {
               <article className="rounded-lg border border-slate-100 bg-slate-50/70 p-4 transition hover:border-slate-200 hover:bg-white hover:shadow-sm" key={meeting.id}>
                 <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                   <div className="min-w-0 flex-1">
-                    <a className="font-bold text-ink hover:text-leaf" href={`/meetings/${meeting.id}`}>
+                    <Link className="font-bold text-ink hover:text-leaf" href={`/meetings/${meeting.id}`}>
                       {meeting.title}
-                    </a>
+                    </Link>
                     <p className="mt-1 text-xs text-slate-500">
                       {meeting.createdAt.toLocaleString()} · {formatMeetingDuration(meeting.duration)}
                     </p>

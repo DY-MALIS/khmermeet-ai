@@ -21,10 +21,18 @@ export default async function TranscriptsPage() {
   const data = await prisma.meeting
     .findMany({
       where: ownerWhere(user),
-      include: {
+      select: {
+        id: true,
+        title: true,
+        updatedAt: true,
+        duration: true,
+        audioUrl: true,
+        transcript: true,
+        speakerNames: true,
         transcriptSegments: {
           where: { audioUrl: { not: null } },
-          orderBy: [{ startMs: "asc" }, { segmentIndex: "asc" }, { id: "asc" }]
+          orderBy: [{ startMs: "asc" }, { segmentIndex: "asc" }, { id: "asc" }],
+          select: { id: true, speakerName: true, speakerIdentity: true, audioUrl: true }
         }
       },
       orderBy: { updatedAt: "desc" },

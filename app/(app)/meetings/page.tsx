@@ -1,4 +1,5 @@
 import { Search, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { deleteMeeting } from "@/lib/actions";
@@ -10,7 +11,16 @@ import { ownerWhere } from "@/lib/session";
 import type { Prisma } from "@prisma/client";
 import { localizedMeetingStatus } from "@/lib/localized-values";
 
-type MeetingWithTasks = Prisma.MeetingGetPayload<{ include: { tasks: true } }>;
+const meetingListSelect = {
+  id: true,
+  title: true,
+  createdAt: true,
+  duration: true,
+  status: true,
+  _count: { select: { tasks: true } }
+} satisfies Prisma.MeetingSelect;
+
+type MeetingListItem = Prisma.MeetingGetPayload<{ select: typeof meetingListSelect }>;
 
 export default async function MeetingsPage({ searchParams }: { searchParams: Promise<{ q?: string; date?: string }> }) {
   const user = await requireUser();
@@ -23,11 +33,11 @@ export default async function MeetingsPage({ searchParams }: { searchParams: Pro
         title: params.q ? { contains: params.q } : undefined,
         createdAt: params.date ? { gte: new Date(params.date), lt: new Date(new Date(params.date).getTime() + 86400000) } : undefined
       },
-      include: { tasks: true },
+      select: meetingListSelect,
       orderBy: { createdAt: "desc" }
     })
     .then((meetings) => ({ meetings, dbUnavailable: false }))
-    .catch(() => ({ meetings: [] as MeetingWithTasks[], dbUnavailable: true }));
+    .catch(() => ({ meetings: [] as MeetingListItem[], dbUnavailable: true }));
   const { meetings, dbUnavailable } = data;
 
   return (
@@ -54,7 +64,7 @@ export default async function MeetingsPage({ searchParams }: { searchParams: Pro
           {meetings.map((meeting) => (
             <article className="kh-card p-5" key={meeting.id}>
               <div className="mb-4 flex items-start justify-between gap-3">
-                <a href={`/meetings/${meeting.id}`} className="text-lg font-bold text-ink hover:text-leaf">{meeting.title}</a>
+                <Link href={`/meetings/${meeting.id}`} className="text-lg font-bold text-ink hover:text-leaf">{meeting.title}</Link>
                 <form action={deleteMeeting}>
                   <input type="hidden" name="id" value={meeting.id} />
                   <ActionButton className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600"><Trash2 className="h-4 w-4" /></ActionButton>
@@ -63,7 +73,7 @@ export default async function MeetingsPage({ searchParams }: { searchParams: Pro
               <p className="text-sm text-slate-500">{meeting.createdAt.toLocaleDateString()} · {formatMeetingDuration(meeting.duration)}</p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <span className="kh-badge bg-leaf/10 text-leaf">{localizedMeetingStatus(meeting.status, language)}</span>
-                <span className="kh-badge bg-slate-100 text-slate-600">{meeting.tasks.length} {text.tasksCount}</span>
+                <span className="kh-badge bg-slate-100 text-slate-600">{meeting._count.tasks} {text.tasksCount}</span>
               </div>
             </article>
           ))}

@@ -1,4 +1,5 @@
-/* eslint-disable @next/next/no-html-link-for-pages */
+import Link from "next/link";
+import { Suspense } from "react";
 import { ArrowRight, BarChart3, CheckCircle2, Clock, FileAudio, Mic, ListTodo, Video } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
@@ -10,6 +11,8 @@ import { startOfTodayInCambodia, sumSpeakingTimeBySpeaker } from "@/lib/meeting-
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+type SpeakerGroup = { speakerName: string | null; _sum: { startMs: number | null; endMs: number | null } };
+
 export default async function DashboardPage() {
   const user = await requireUser();
   const uiPromise = getServerUiText();
@@ -18,6 +21,13 @@ export default async function DashboardPage() {
   const meetingWhere = { createdById: user.id };
   const taskWhere = { meeting: meetingWhere };
   const today = startOfTodayInCambodia();
+  // Start the transcript aggregate in parallel without making the main
+  // dashboard wait for it to finish.
+  const speakingTimePromise: Promise<SpeakerGroup[]> = prisma.meetingTranscriptSegment.groupBy({
+    by: ["speakerName"],
+    where: { ...taskWhere, speakerName: { not: null } },
+    _sum: { startMs: true, endMs: true }
+  }).catch(() => []);
   const dataPromise = Promise.all([
     prisma.meeting.count({ where: meetingWhere }),
     prisma.meeting.findMany({
@@ -36,19 +46,14 @@ export default async function DashboardPage() {
       take: 6
     }),
     prisma.meeting.count({ where: { ...meetingWhere, AND: [{ summary: { not: null } }, { summary: { not: "" } }] } }),
-    prisma.meeting.aggregate({ where: { ...meetingWhere, duration: { gt: 0 } }, _avg: { duration: true } }),
-    prisma.meetingTranscriptSegment.groupBy({
-      by: ["speakerName"],
-      where: { ...taskWhere, speakerName: { not: null } },
-      _sum: { startMs: true, endMs: true }
-    })
+    prisma.meeting.aggregate({ where: { ...meetingWhere, duration: { gt: 0 } }, _avg: { duration: true } })
   ])
-    .then(([meetingCount, meetings, taskCount, completedCount, overdueCount, pendingTasks, summarizedCount, durationStats, speakerGroups]) =>
-      ({ meetingCount, meetings, taskCount, completedCount, overdueCount, pendingTasks, summarizedCount, durationStats, speakerGroups, dbUnavailable: false }))
-    .catch(() => ({ meetingCount: 0, meetings: [], taskCount: 0, completedCount: 0, overdueCount: 0, pendingTasks: [], summarizedCount: 0, durationStats: null, speakerGroups: [], dbUnavailable: true }));
+    .then(([meetingCount, meetings, taskCount, completedCount, overdueCount, pendingTasks, summarizedCount, durationStats]) =>
+      ({ meetingCount, meetings, taskCount, completedCount, overdueCount, pendingTasks, summarizedCount, durationStats, dbUnavailable: false }))
+    .catch(() => ({ meetingCount: 0, meetings: [], taskCount: 0, completedCount: 0, overdueCount: 0, pendingTasks: [], summarizedCount: 0, durationStats: null, dbUnavailable: true }));
   const [{ language, text }, data] = await Promise.all([uiPromise, dataPromise]);
   const t = (km: string, en: string) => language === "km" ? km : en;
-  const { meetingCount, meetings, taskCount, completedCount, overdueCount, pendingTasks, summarizedCount, durationStats, speakerGroups, dbUnavailable } = data;
+  const { meetingCount, meetings, taskCount, completedCount, overdueCount, pendingTasks, summarizedCount, durationStats, dbUnavailable } = data;
   const stats = [
     { label: text.totalMeetings, value: meetingCount, icon: FileAudio, tone: "bg-[#e0f5ed] text-[#087862]", accent: "bg-[#087862]" },
     { label: text.totalTasks, value: taskCount, icon: ListTodo, tone: "bg-[#e2f2ef] text-[#0b7a70]", accent: "bg-[#0b7a70]" },
@@ -59,7 +64,6 @@ export default async function DashboardPage() {
   const completionRate = taskCount ? Math.round(completedCount / taskCount * 100) : null;
   const averageSeconds = durationStats?._avg.duration ?? null;
   const avgMeetingMinutes = averageSeconds === null ? null : Math.round(averageSeconds / 60);
-  const speakingTime = sumSpeakingTimeBySpeaker(speakerGroups).slice(0, 5);
 
   return (
     <div className="space-y-8">
@@ -79,7 +83,7 @@ export default async function DashboardPage() {
           <h2 id="dashboard-actions-title" className="mt-1 text-xl font-black text-[#073f39] sm:text-2xl">{t("ចាប់ផ្ដើមការងារ", "Get started")}</h2>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <a href="/meetings/new" className="group rounded-[1.5rem] border border-[#d3e7df] bg-white p-6 shadow-sm shadow-[#073f39]/5 transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-[#073f39]/10">
+          <Link href="/meetings/new" className="group rounded-[1.5rem] border border-[#d3e7df] bg-white p-6 shadow-sm shadow-[#073f39]/5 transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-[#073f39]/10">
             <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#087862] text-white shadow-md shadow-[#087862]/20">
               <Mic className="h-6 w-6" />
             </span>
@@ -89,8 +93,8 @@ export default async function DashboardPage() {
               {t("ចាប់ផ្ដើមថត", "Start recording")}
               <ArrowRight className="h-4 w-4" />
             </div>
-          </a>
-          <a href="/meetings/call" className="group rounded-[1.5rem] border border-[#d3e7df] bg-white p-6 shadow-sm shadow-[#073f39]/5 transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-[#073f39]/10">
+          </Link>
+          <Link href="/meetings/call" className="group rounded-[1.5rem] border border-[#d3e7df] bg-white p-6 shadow-sm shadow-[#073f39]/5 transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-[#073f39]/10">
             <span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#e1f3eb] text-[#087862]">
               <Video className="h-6 w-6" />
             </span>
@@ -100,7 +104,7 @@ export default async function DashboardPage() {
               {t("បើកការហៅ", "Open call")}
               <ArrowRight className="h-4 w-4" />
             </div>
-          </a>
+          </Link>
         </div>
       </section>
       {dbUnavailable ? (
@@ -137,25 +141,9 @@ export default async function DashboardPage() {
             <AnalyticsTile label={t("កិច្ចការមិនទាន់បញ្ចប់", "Pending tasks")} value={String(taskCount - completedCount)} />
             <AnalyticsTile label={t("រយៈពេលប្រជុំដែលបានថតជាមធ្យម", "Average recorded meeting time")} value={avgMeetingMinutes !== null ? `${avgMeetingMinutes} ${t("នាទី", "min")}` : "-"} />
           </div>
-          {speakingTime.length ? (
-            <div className="px-5 pb-5">
-              <p className="mb-2 text-sm font-bold text-ink">{t("ពេលនិយាយតាមឈ្មោះ (ការថតតាមម៉ាស៊ីនមេ)", "Speaking time by named speaker (server recordings)")}</p>
-              <div className="space-y-2">
-                {speakingTime.map((speaker) => {
-                  const maxSeconds = speakingTime[0].seconds || 1;
-                  return (
-                    <div key={speaker.name} className="flex items-center gap-3 rounded-xl border border-leaf/10 bg-white/70 px-3 py-2 shadow-sm">
-                      <span className="w-28 shrink-0 truncate text-xs text-slate-600">{speaker.name}</span>
-                      <div className="h-2 flex-1 rounded-full bg-slate-100">
-                        <div className="h-2 rounded-full bg-leaf" style={{ width: `${(speaker.seconds / maxSeconds) * 100}%` }} />
-                      </div>
-                      <span className="w-20 shrink-0 text-right text-xs text-slate-500">{speaker.seconds < 60 ? `${speaker.seconds} ${t("វិនាទី", "sec")}` : `${Math.round(speaker.seconds / 60)} ${t("នាទី", "min")}`}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
+          <Suspense fallback={<p className="px-5 pb-5 text-sm text-slate-500">{t("កំពុងទាញទិន្នន័យពេលនិយាយ...", "Loading speaking time...")}</p>}>
+            <DashboardSpeakingTime groupsPromise={speakingTimePromise} language={language} />
+          </Suspense>
         </section>
       ) : null}
       {!dbUnavailable ? <PersonalAssistant /> : null}
@@ -168,10 +156,10 @@ export default async function DashboardPage() {
           {meetings.length ? (
             <div className="space-y-3">
               {meetings.map((meeting) => (
-                <a href={`/meetings/${meeting.id}`} key={meeting.id} className="group block rounded-xl border border-leaf/10 bg-white/65 p-3 transition hover:border-leaf/25 hover:bg-white/85 hover:shadow-sm">
+                <Link href={`/meetings/${meeting.id}`} key={meeting.id} className="group block rounded-xl border border-leaf/10 bg-white/65 p-3 transition hover:border-leaf/25 hover:bg-white/85 hover:shadow-sm">
                   <p className="break-words font-semibold text-ink group-hover:text-leaf">{meeting.title}</p>
                   <p className="text-sm text-slate-500">{meeting.createdAt.toLocaleDateString(language === "km" ? "km-KH" : "en-US", { timeZone: "Asia/Phnom_Penh" })} · {meeting._count.tasks} {text.tasksCount}</p>
-                </a>
+                </Link>
               ))}
             </div>
           ) : <EmptyState title={text.noMeetingsYet} description={text.noMeetingsYetDescription} />}
@@ -204,6 +192,30 @@ function AnalyticsTile({ label, value }: { label: string; value: string }) {
     <div className="rounded-xl border border-[#dbe9df] bg-white p-4 transition hover:-translate-y-0.5 hover:shadow-md">
       <p className="text-xs text-slate-500">{label}</p>
       <p className="mt-2 text-2xl font-bold text-ink">{value}</p>
+    </div>
+  );
+}
+
+async function DashboardSpeakingTime({ groupsPromise, language }: { groupsPromise: Promise<SpeakerGroup[]>; language: "km" | "en" }) {
+  const speakingTime = sumSpeakingTimeBySpeaker(await groupsPromise).slice(0, 5);
+  if (!speakingTime.length) return null;
+  const t = (km: string, en: string) => language === "km" ? km : en;
+  const maxSeconds = speakingTime[0].seconds || 1;
+
+  return (
+    <div className="px-5 pb-5">
+      <p className="mb-2 text-sm font-bold text-ink">{t("ពេលនិយាយតាមឈ្មោះ (ការថតតាមម៉ាស៊ីនមេ)", "Speaking time by named speaker (server recordings)")}</p>
+      <div className="space-y-2">
+        {speakingTime.map((speaker) => (
+          <div key={speaker.name} className="flex items-center gap-3 rounded-xl border border-leaf/10 bg-white/70 px-3 py-2 shadow-sm">
+            <span className="w-28 shrink-0 truncate text-xs text-slate-600">{speaker.name}</span>
+            <div className="h-2 flex-1 rounded-full bg-slate-100">
+              <div className="h-2 rounded-full bg-leaf" style={{ width: `${(speaker.seconds / maxSeconds) * 100}%` }} />
+            </div>
+            <span className="w-20 shrink-0 text-right text-xs text-slate-500">{speaker.seconds < 60 ? `${speaker.seconds} ${t("វិនាទី", "sec")}` : `${Math.round(speaker.seconds / 60)} ${t("នាទី", "min")}`}</span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { requireUser } from "@/lib/session";
+import Link from "next/link";
 import { DashboardBillingCard } from "@/components/dashboard-billing-card";
 import { getServerUiText } from "@/lib/server-ui-text";
 import { getUsageQuota } from "@/lib/usage-quota";
@@ -21,9 +22,9 @@ export default async function BillingPage() {
         </p>
       </div>
       {user.isAdmin ? (
-        <a href="/settings#manual-payments" className="inline-flex min-h-11 items-center rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2 font-bold text-emerald-800">
+        <Link href="/settings#manual-payments" className="inline-flex min-h-11 items-center rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2 font-bold text-emerald-800">
           {t("គ្រប់គ្រងការបង់ប្រាក់តាមអ៊ីមែល", "Manage payments by email")}
-        </a>
+        </Link>
       ) : null}
       <DashboardBillingCard
         quota={{

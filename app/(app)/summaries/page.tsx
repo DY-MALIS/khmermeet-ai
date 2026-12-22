@@ -1,4 +1,5 @@
 import { Bot, CheckSquare, Lightbulb, ListChecks } from "lucide-react";
+import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { ownerWhere, requireUser } from "@/lib/session";
 import { EmptyState } from "@/components/ui";
@@ -17,7 +18,13 @@ export default async function SummariesPage() {
         ...ownerWhere(user),
         OR: [{ summary: { not: null } }, { transcript: { not: null } }]
       },
-      include: { tasks: true },
+      select: {
+        id: true,
+        title: true,
+        updatedAt: true,
+        summary: true,
+        tasks: { select: { id: true, title: true, assigneeName: true, deadline: true } }
+      },
       orderBy: { updatedAt: "desc" },
       take: 20
     })
@@ -47,9 +54,9 @@ export default async function SummariesPage() {
                     <Bot className="h-5 w-5" />
                   </span>
                   <div>
-                    <a href={`/meetings/${meeting.id}`} className="text-lg font-bold text-ink hover:text-leaf">
+                    <Link href={`/meetings/${meeting.id}`} className="text-lg font-bold text-ink hover:text-leaf">
                       {meeting.title}
-                    </a>
+                    </Link>
                     <p className="text-sm text-slate-500">{meeting.updatedAt.toLocaleString()}</p>
                   </div>
                 </div>
