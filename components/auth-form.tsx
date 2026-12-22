@@ -26,13 +26,18 @@ export function GoogleSignInButton({ callbackUrl, initialLanguage = "km" }: { ca
         onClick={async () => {
           setPending(true);
           setError(null);
-          const { error: oauthError } = await authClient.signIn.social({
-            provider: "google",
-            callbackURL: callbackUrl,
-            errorCallbackURL: "/login"
-          });
-          if (oauthError) {
-            setError(oauthError.message ?? "Sign-in failed.");
+          try {
+            const { error: oauthError } = await authClient.signIn.social({
+              provider: "google",
+              callbackURL: callbackUrl,
+              errorCallbackURL: "/login"
+            });
+            if (oauthError) {
+              setError(oauthError.message ?? "Sign-in failed.");
+              setPending(false);
+            }
+          } catch {
+            setError("Could not connect to the sign-in service. Please try again.");
             setPending(false);
           }
         }}

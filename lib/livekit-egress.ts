@@ -167,7 +167,7 @@ async function startTrackEgressJob(
 export async function startLiveKitRoomRecording(room: string, title?: string) {
   const recordingStartedAt = Date.now();
   const timestamp = new Date(recordingStartedAt).toISOString().replace(/[:.]/g, "-");
-  const recordingBase = `livekit-egress/${safeSegment(room)}/${timestamp}-${safeSegment(title || room)}`;
+  const recordingBase = `vault/livekit-egress/${safeSegment(room)}/${timestamp}-${safeSegment(title || room)}`;
   const filepath = `${recordingBase}.m4a`;
 
   const client = egressClient();

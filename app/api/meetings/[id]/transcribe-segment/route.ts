@@ -24,7 +24,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     const body = await request.json().catch(() => ({}));
     const objectPath = typeof body.objectPath === "string" ? body.objectPath.trim() : "";
-    if (!objectPath.startsWith("livekit-egress/") || objectPath.includes("..")) {
+    if (!objectPath.startsWith("vault/livekit-egress/") || objectPath.includes("..")) {
       return NextResponse.json({ error: "Invalid segment path." }, { status: 400 });
     }
     const index = Number(body.index ?? 0);
