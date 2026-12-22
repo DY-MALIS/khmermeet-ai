@@ -20,6 +20,10 @@ export const navigationLabels = {
     textToSpeech: "អត្ថបទទៅជាសំឡេង",
     billing: "ការបង់ប្រាក់",
     settings: "ការកំណត់",
+    navGroupCapture: "ថត/បង្កើត",
+    navGroupReview: "ពិនិត្យមើល",
+    navGroupVoiceTools: "ឧបករណ៍សំឡេង",
+    navGroupAccount: "គណនី",
     language: "ភាសា",
     localMode: "របៀប Local MVP",
     aiWorkspace: "AI Workspace"
@@ -38,6 +42,10 @@ export const navigationLabels = {
     textToSpeech: "Text to speech",
     billing: "Billing",
     settings: "Settings",
+    navGroupCapture: "Capture",
+    navGroupReview: "Review",
+    navGroupVoiceTools: "Voice tools",
+    navGroupAccount: "Account",
     language: "Language",
     localMode: "Local MVP mode",
     aiWorkspace: "AI Workspace"
