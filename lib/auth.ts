@@ -13,6 +13,15 @@ import { prisma } from "@/lib/prisma";
 export const auth = betterAuth({
   baseURL: process.env.NEXTAUTH_URL,
   secret: process.env.BETTER_AUTH_SECRET,
+  // Better Auth derives one trusted origin from baseURL automatically, but
+  // that depends on NEXTAUTH_URL being read exactly as expected at runtime -
+  // listing the known production origins directly here means a sign-in
+  // request is never rejected with "Invalid origin" over an env var mismatch.
+  trustedOrigins: [
+    "https://khmermeet.angkorgate.ai",
+    "https://khmermeet-ai.vercel.app",
+    "http://localhost:3000"
+  ],
   database: prismaAdapter(prisma, { provider: "postgresql" }),
   user: {
     modelName: "User"
