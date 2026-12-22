@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { ownerWhere, requireUser } from "@/lib/session";
 import { formatMeetingDuration } from "@/lib/time-format";
 import { RecordedAudioPlayer } from "@/components/recorded-audio-player";
+import { ActionButton } from "@/components/action-button";
 import { getServerUiText } from "@/lib/server-ui-text";
 
 export const dynamic = "force-dynamic";
@@ -69,10 +70,10 @@ export default async function NewMeetingPage() {
                   </div>
                   <form action={deleteMeeting}>
                     <input type="hidden" name="id" value={meeting.id} />
-                    <button className="kh-button-secondary border-red-100 text-red-600 hover:bg-red-50" type="submit">
+                    <ActionButton className="kh-button-secondary border-red-100 text-red-600 hover:bg-red-50">
                       <Trash2 className="h-4 w-4" />
                       {text.delete}
-                    </button>
+                    </ActionButton>
                   </form>
                 </div>
               </article>
