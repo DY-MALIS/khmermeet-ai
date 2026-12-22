@@ -2,7 +2,6 @@
 import { Trash2 } from "lucide-react";
 import { ExternalMediaUploadPanel } from "@/components/external-media-upload-panel";
 import { RecordingPanel } from "@/components/recording-panel";
-import { NextMeetingPrep } from "@/components/next-meeting-prep";
 import { deleteMeeting } from "@/lib/actions";
 import { prisma } from "@/lib/prisma";
 import { ownerWhere, requireUser } from "@/lib/session";
@@ -15,7 +14,7 @@ export const revalidate = 0;
 
 export default async function NewMeetingPage() {
   const user = await requireUser();
-  const { language, text } = await getServerUiText();
+  const { text } = await getServerUiText();
   const recordings = await prisma.meeting
     .findMany({
       where: { ...ownerWhere(user), audioUrl: { not: null } },
@@ -34,7 +33,6 @@ export default async function NewMeetingPage() {
         </div>
         <a className="relative z-10 inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-white/30 bg-white/10 px-4 py-2 text-sm font-bold text-white transition hover:bg-white/20" href="/meetings/call">{text.openVideoMeeting}</a>
       </div>
-      <NextMeetingPrep user={user} language={language} />
       <RecordingPanel />
       <ExternalMediaUploadPanel />
       <section className="kh-card p-5 sm:p-6">
