@@ -76,61 +76,73 @@ export default async function HomePage() {
   const heroWaveform = [45, 70, 55, 90, 35, 60, 85, 50, 65, 40, 75, 55, 95, 45, 60, 80, 35, 65, 50, 70];
 
   return (
-    <main className="min-h-screen overflow-x-hidden bg-[#f2fbf5] text-[#073f39]">
-      <header className="border-b border-[#d7e9df] bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4">
+    <main className="min-h-screen overflow-x-hidden bg-[#f8faf7] text-[#123c35]">
+      <header className="border-b border-[#e7eee9] bg-white/95">
+        <div className="flex w-full items-center justify-between gap-4 px-5 py-4 lg:px-[clamp(2rem,5vw,8rem)]">
           <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-[#047861] to-[#04ae77] text-white shadow-lg shadow-black/10">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#076b58] text-white">
               <Video className="h-5 w-5" />
             </span>
-            <span className="text-xl font-black tracking-tight text-[#073f39]">
-              KhmerMeet <span className="text-[#0bb37e]">AI</span>
+            <span className="text-lg font-black tracking-tight text-[#123c35] sm:text-xl">
+              KhmerMeet <span className="text-[#0a9c74]">AI</span>
             </span>
           </div>
-          <div className="flex items-center gap-3">
+          <nav className="hidden items-center gap-8 text-sm font-semibold text-[#4d6960] lg:flex" aria-label={t("មាតិកាទំព័រ", "Page sections")}>
+            <a href="#features" className="transition hover:text-[#087862]">{t("មុខងារ", "Features")}</a>
+            <a href="#how-it-works" className="transition hover:text-[#087862]">{t("របៀបប្រើ", "How it works")}</a>
+            <a href="#pricing" className="transition hover:text-[#087862]">{t("តម្លៃ", "Pricing")}</a>
+          </nav>
+          <div className="flex items-center gap-2 sm:gap-3">
             <LanguageSwitcher variant="auth" initialLanguage={language} />
-            <Link href={primaryHref} className="kh-button-primary min-h-10 px-4 text-sm">
-              {signInLabel}
+            <Link href={primaryHref} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#087862] px-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#06624f] sm:px-5">
+              <span>{signInLabel}</span>
               <ArrowUpRight className="h-4 w-4" />
             </Link>
           </div>
         </div>
       </header>
 
-      <section className="px-5 pt-6 sm:pt-8">
-        <div className="relative mx-auto max-w-6xl overflow-hidden rounded-3xl text-white">
-          <Image src="/login-khmermeet-hero.webp" alt="" fill priority sizes="(min-width: 1152px) 1152px, 100vw" className="object-cover" />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#052e28]/95 via-[#052e28]/75 to-[#052e28]/20" aria-hidden="true" />
-
-          <div className="relative px-6 py-16 sm:px-12 sm:py-24 lg:max-w-xl">
-            <p className="text-sm font-bold uppercase tracking-[0.2em] text-[#f5cb3f]">
-              {t("ជំនួយការប្រជុំដោយ AI", "AI meeting assistant")}
+      <section className="w-full px-5 pb-14 pt-10 sm:pb-20 sm:pt-16 lg:min-h-[calc(100svh-76px)] lg:px-0 lg:py-4">
+        <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-0">
+          <div className="max-w-2xl lg:ml-[clamp(2rem,6vw,9rem)] lg:mr-8 lg:max-w-[min(42vw,850px)] lg:py-12">
+            <p className="inline-flex items-center gap-2 rounded-full border border-[#cce9dc] bg-[#e8f6ee] px-4 py-2 text-xs font-bold text-[#087862] sm:text-sm">
+              <Sparkles className="h-4 w-4" />
+              {t("ជំនួយការប្រជុំឆ្លាតវៃសម្រាប់ក្រុមការងារ", "A smarter meeting assistant for your team")}
             </p>
-            <h1 className="mt-4 text-4xl font-black leading-tight tracking-tight sm:text-5xl">
-              {t("ប្រព័ន្ធជំនួយការ AI សម្រាប់កិច្ចប្រជុំឆ្លាតវៃ", "Your AI assistant for smarter meetings")}
+            <h1 className="mt-7 text-4xl font-black leading-[1.3] tracking-tight text-[#103d34] sm:text-5xl sm:leading-[1.24] xl:text-[clamp(3.65rem,3vw,5.5rem)]">
+              {t("ពីការសន្ទនា ទៅជា", "Turn every conversation into")}{" "}
+              <span className="text-[#078761]">{t("ការងារដែលច្បាស់លាស់", "clear next steps")}</span>
             </h1>
-            <p className="mt-6 text-lg leading-8 text-emerald-50/90">
+            <p className="mt-6 max-w-2xl text-base leading-8 text-[#557169] sm:text-lg sm:leading-9 2xl:text-xl">
               {t(
-                "ថតកិច្ចប្រជុំ ផ្ទុកសំឡេង និងបំលែងការនិយាយជាខ្មែរ ឬអង់គ្លេសទៅជាកំណត់ត្រា សេចក្ដីសង្ខេប និងកិច្ចការមានរបៀប — ទាំងអស់ដោយ AI។",
-                "Record meetings, upload audio, and turn Khmer or English speech into organized transcripts, summaries, and action items — all with AI."
+                "ថត ឬអាប់ឡូដកិច្ចប្រជុំជាភាសាខ្មែរ និងអង់គ្លេស។ KhmerMeet AI ជួយរៀបចំអត្ថបទ សេចក្ដីសង្ខេប និងកិច្ចការដែលត្រូវធ្វើនៅកន្លែងតែមួយ។",
+                "Record or upload meetings in Khmer and English. KhmerMeet AI brings your transcript, summary, and action items together in one place."
               )}
             </p>
-            <div className="mt-9 flex flex-wrap items-center gap-4">
-              <Link href={primaryHref} className="kh-button-primary min-h-14 px-7 text-base">
-                {user ? primaryLabel : t("ចាប់ផ្ដើមប្រើប្រាស់ឥតគិតថ្លៃ", "Get started free")}
+            <div className="mt-8 flex flex-wrap items-center gap-3">
+              <Link href={primaryHref} className="inline-flex min-h-14 items-center justify-center gap-3 rounded-xl bg-[#087862] px-6 text-sm font-bold text-white shadow-lg shadow-[#087862]/15 transition hover:-translate-y-0.5 hover:bg-[#06624f] sm:text-base">
+                {user ? primaryLabel : t("ចាប់ផ្ដើមប្រើឥតគិតថ្លៃ", "Get started free")}
                 <ArrowRight className="h-5 w-5" />
               </Link>
-              <a href="#pricing" className="inline-flex min-h-14 items-center rounded-xl border border-white/30 px-6 text-base font-semibold text-white transition hover:border-white/60 hover:bg-white/10">
-                {t("មើលគម្រោង និងតម្លៃ", "See plans and pricing")}
+              <a href="#how-it-works" className="inline-flex min-h-14 items-center justify-center rounded-xl border border-[#d2e3d9] bg-white px-6 text-sm font-bold text-[#174b3f] transition hover:border-[#087862] hover:bg-[#eef7f1] sm:text-base">
+                {t("ស្វែងយល់ពីរបៀបប្រើ", "See how it works")}
               </a>
             </div>
-            <div className="mt-8 flex items-center gap-3 text-sm font-medium text-emerald-50/80">
-              <ShieldCheck className="h-5 w-5 shrink-0 text-[#6be8c3]" />
-              {t("ចូលប្រើប្រាស់ដោយសុវត្ថិភាព និងការពារទិន្នន័យ", "Secure sign-in and protected meeting data")}
+            <div className="mt-8 flex items-center gap-3 text-sm font-medium text-[#60796f]">
+              <ShieldCheck className="h-5 w-5 shrink-0 text-[#0b9a72]" />
+              {t("ចូលប្រើដោយសុវត្ថិភាព និងរក្សាទុកទិន្នន័យកិច្ចប្រជុំ", "Secure sign-in and protected meeting data")}
             </div>
           </div>
 
-          <div className="relative mx-6 mb-6 max-w-xs rounded-2xl bg-white p-4 text-[#073f39] shadow-2xl sm:absolute sm:bottom-6 sm:right-6 sm:mx-0 sm:mb-0 sm:w-72">
+          <div className="relative pb-12 sm:pr-5 lg:pb-0 lg:pr-0">
+            <div className="relative h-[350px] overflow-hidden rounded-[1.75rem] bg-[#063f38] shadow-2xl shadow-[#164f3d]/15 sm:h-[490px] lg:h-[calc(100svh-112px)] lg:min-h-[560px] lg:rounded-l-[2rem] lg:rounded-r-none">
+              <Image src="/home-meeting-team.webp" alt={t("ក្រុមការងារកម្ពុជាកំពុងពិភាក្សាជុំវិញកុំព្យូទ័រ និងប្រជុំតាមវីដេអូ", "Cambodian colleagues discussing a meeting with a remote teammate on a laptop")} fill priority sizes="(min-width: 1024px) 55vw, 100vw" className="object-cover object-center" />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#052e28]/55 via-transparent to-transparent" aria-hidden="true" />
+              <div className="absolute right-5 top-5 rounded-full border border-white/35 bg-[#073f39]/85 px-4 py-2 text-xs font-bold text-white backdrop-blur-sm sm:right-7 sm:top-7">
+                {t("ខ្មែរ + English • AI", "Khmer + English • AI")}
+              </div>
+            </div>
+            <div className="absolute bottom-0 left-4 right-0 rounded-2xl border border-[#e0ece5] bg-white p-4 text-[#073f39] shadow-xl shadow-[#0a463a]/10 sm:left-auto sm:right-0 sm:w-80 sm:p-5 lg:bottom-8 lg:right-8">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-leaf/10 text-leaf">
@@ -145,9 +157,9 @@ export default async function HomePage() {
                 <Sparkles className="h-3.5 w-3.5" />
               </span>
             </div>
-            <div className="mt-3 flex h-8 items-end gap-[2px]">
+            <div className="mt-3 flex h-8 items-end gap-[2px] overflow-hidden" aria-hidden="true">
               {heroWaveform.map((height, index) => (
-                <span key={index} className="w-full shrink-0 rounded-full bg-leaf/60" style={{ height: `${height}%` }} />
+                <span key={index} className="min-w-0 flex-1 rounded-full bg-[#23ad8a]/60" style={{ height: `${height}%` }} />
               ))}
             </div>
             <div className="mt-3 border-t border-slate-100 pt-3">
@@ -156,86 +168,97 @@ export default async function HomePage() {
                 {t("រៀបចំផែនការគម្រោងថ្មី និងបញ្ជាក់ការងារនៅថ្ងៃស្អែក។", "Plan the new project and confirm tomorrow's tasks.")}
               </p>
             </div>
+            </div>
           </div>
         </div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-5 py-16 sm:py-20">
-        <div className="mx-auto max-w-2xl text-center">
-          <p className="text-sm font-bold uppercase tracking-wide text-leaf">{t("មុខងារសំខាន់ៗ", "Key features")}</p>
-          <h2 className="mt-2 text-3xl font-black text-[#073f39] sm:text-4xl">
-            {t("អ្វីគ្រប់យ៉ាងដែលកិច្ចប្រជុំរបស់អ្នកត្រូវការ", "Everything your meetings need")}
+      <section id="features" className="scroll-mt-16 border-t border-[#e7eee9] bg-white py-16 sm:py-24">
+        <div className="mx-auto max-w-7xl px-5 lg:px-8">
+        <div className="max-w-2xl">
+          <p className="text-sm font-bold text-[#0b9872]">{t("មុខងារសំខាន់ៗ", "WHAT YOU CAN DO")}</p>
+          <h2 className="mt-3 text-3xl font-black leading-tight text-[#103d34] sm:text-4xl">
+            {t("រាល់កិច្ចប្រជុំ មានលទ្ធផលច្បាស់លាស់", "Make every meeting count")}
           </h2>
+          <p className="mt-4 text-base leading-8 text-[#60776e]">{t("ឧបករណ៍ដែលអ្នកត្រូវការ ចាប់ពីការថតរហូតដល់ការចែករំលែកលទ្ធផល។", "Everything you need, from the first recording to the final follow-up.")}</p>
         </div>
-        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {features.map(({ icon: Icon, title, detail }) => (
-            <div key={title} className="kh-card p-6">
-              <span className="grid h-12 w-12 place-items-center rounded-2xl bg-leaf/10 text-leaf">
-                <Icon className="h-6 w-6" />
-              </span>
-              <h3 className="mt-4 text-lg font-bold text-ink">{title}</h3>
-              <p className="mt-2 text-sm leading-6 text-slate-600">{detail}</p>
+        <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {features.map(({ icon: Icon, title, detail }, index) => (
+            <div key={title} className="group rounded-2xl border border-[#e0eae3] bg-[#fbfdfb] p-6 transition hover:-translate-y-1 hover:border-[#b9dccc] hover:shadow-xl hover:shadow-[#103d34]/5 sm:p-7">
+              <div className="flex items-start justify-between">
+                <span className="grid h-12 w-12 place-items-center rounded-xl bg-[#e6f5ed] text-[#087862] transition group-hover:bg-[#087862] group-hover:text-white">
+                  <Icon className="h-6 w-6" />
+                </span>
+                <span className="text-xs font-bold text-[#aac4b7]">0{index + 1}</span>
+              </div>
+              <h3 className="mt-6 text-lg font-bold leading-8 text-[#153d35]">{title}</h3>
+              <p className="mt-2 text-sm leading-7 text-[#60776e]">{detail}</p>
             </div>
           ))}
         </div>
+        </div>
       </section>
 
-      <section className="bg-white py-16 sm:py-20">
-        <div className="mx-auto max-w-5xl px-5">
+      <section id="how-it-works" className="scroll-mt-16 bg-[#073f39] py-16 text-white sm:py-24">
+        <div className="mx-auto max-w-7xl px-5 lg:px-8">
           <div className="mx-auto max-w-2xl text-center">
-            <p className="text-sm font-bold uppercase tracking-wide text-leaf">{t("របៀបប្រើប្រាស់", "How it works")}</p>
-            <h2 className="mt-2 text-3xl font-black text-[#073f39] sm:text-4xl">{t("ត្រឹមតែ ៣ជំហានប៉ុណ្ណោះ", "Just three steps")}</h2>
+            <p className="text-sm font-bold text-[#73dfba]">{t("របៀបប្រើប្រាស់", "HOW IT WORKS")}</p>
+            <h2 className="mt-3 text-3xl font-black leading-tight sm:text-4xl">{t("បីជំហាន ងាយស្រួលប្រើ", "From meeting to momentum in three steps")}</h2>
           </div>
-          <div className="mt-10 grid gap-6 sm:grid-cols-3">
+          <div className="mt-12 grid gap-4 sm:grid-cols-3">
             {steps.map((step, index) => (
-              <div key={step.label} className="relative rounded-2xl border border-[#d7e9df] bg-[#fbfdf9] p-6">
-                <span className="grid h-10 w-10 place-items-center rounded-full bg-[#087862] text-base font-black text-white">
-                  {index + 1}
+              <div key={step.label} className="relative rounded-2xl border border-white/15 bg-white/[0.06] p-7 backdrop-blur-sm">
+                <span className="text-5xl font-black text-[#58c9a1]">
+                  0{index + 1}
                 </span>
-                <h3 className="mt-4 text-lg font-bold text-ink">{step.label}</h3>
-                <p className="mt-2 text-sm leading-6 text-slate-600">{step.detail}</p>
+                <h3 className="mt-6 text-lg font-bold">{step.label}</h3>
+                <p className="mt-3 text-sm leading-7 text-[#c7e5d9]">{step.detail}</p>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      <section id="pricing" className="scroll-mt-20 py-16 sm:py-20">
-        <div className="mx-auto max-w-6xl px-5">
+      <section id="pricing" className="scroll-mt-16 py-16 sm:py-24">
+        <div className="mx-auto max-w-7xl px-5 lg:px-8">
           <div className="mx-auto max-w-2xl text-center">
-            <p className="text-sm font-bold uppercase tracking-wide text-leaf">{t("តម្លៃ", "Pricing")}</p>
-            <h2 className="mt-2 text-3xl font-black text-[#073f39] sm:text-4xl">{t("ជ្រើសរើសគម្រោងដែលសមស្រប", "Choose the plan that fits")}</h2>
-            <p className="mt-3 text-sm text-slate-500">
+            <p className="text-sm font-bold text-[#0b9872]">{t("គម្រោង និងតម្លៃ", "SIMPLE PRICING")}</p>
+            <h2 className="mt-3 text-3xl font-black text-[#103d34] sm:text-4xl">{t("ចាប់ផ្ដើមដោយឥតគិតថ្លៃ", "Start free. Grow with your team.")}</h2>
+            <p className="mt-4 text-sm leading-7 text-[#60776e]">
               {t("គ្រប់គម្រោងមានមុខងារ AI ដូចគ្នា។ តម្លៃខុសគ្នាតាមចំនួនម៉ោង Upload និង LiveKit។", "All plans include the same AI features. Prices differ by upload and LiveKit hours.")}
             </p>
           </div>
-          <div className="mt-10 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <div className="rounded-2xl border border-[#087862] bg-[#eef9f4] p-5 ring-2 ring-[#087862]/20">
-              <span className="block font-bold">Free</span>
-              <span className="mt-1 block text-3xl font-black">$0<span className="text-sm font-normal text-slate-500">{t("/ខែ", "/month")}</span></span>
-              <span className="mt-4 block text-sm font-semibold">{t("Upload សំឡេង/វីដេអូ", "Audio/video upload")}: {FREE_SECONDS / 60} {t("នាទីនិយាយ", "spoken minutes")}</span>
-              <span className="block text-sm font-semibold">{t("ប្រជុំផ្ទាល់ LiveKit", "LiveKit meetings")}: {FREE_SECONDS / 60} {t("នាទីប្រជុំ", "meeting minutes")}</span>
+          <div className="mt-11 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="rounded-2xl border-2 border-[#087862] bg-[#eaf7ef] p-6 shadow-lg shadow-[#087862]/10">
+              <span className="inline-flex rounded-full bg-[#087862] px-3 py-1 text-xs font-bold text-white">{t("សម្រាប់ចាប់ផ្ដើម", "START HERE")}</span>
+              <span className="mt-5 block text-lg font-bold">Free</span>
+              <span className="mt-2 block text-4xl font-black">$0<span className="ml-1 text-sm font-normal text-[#60776e]">{t("/ខែ", "/month")}</span></span>
+              <div className="my-5 h-px bg-[#cde5d7]" />
+              <span className="block text-sm leading-7">{t("Upload សំឡេង/វីដេអូ", "Audio/video upload")}: <strong>{FREE_SECONDS / 60} {t("នាទីនិយាយ", "spoken minutes")}</strong></span>
+              <span className="block text-sm leading-7">{t("ប្រជុំផ្ទាល់ LiveKit", "LiveKit meetings")}: <strong>{FREE_SECONDS / 60} {t("នាទីប្រជុំ", "meeting minutes")}</strong></span>
             </div>
             {paidPlans.map((plan) => (
-              <div key={plan.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                <span className="block font-bold">{plan.name}</span>
-                <span className="mt-1 block text-3xl font-black">${plan.monthlyCents / 100}<span className="text-sm font-normal text-slate-500">{t("/ខែ", "/month")}</span></span>
-                <span className="mt-4 block text-sm font-semibold">{t("Upload សំឡេង/វីដេអូ", "Audio/video upload")}: {plan.uploadSeconds / 3600} {t("ម៉ោងនិយាយ", "spoken hours")}</span>
-                <span className="block text-sm font-semibold">{t("ប្រជុំផ្ទាល់ LiveKit", "LiveKit meetings")}: {plan.liveSeconds / 3600} {t("ម៉ោងប្រជុំ", "meeting hours")}</span>
+              <div key={plan.id} className="rounded-2xl border border-[#deebe3] bg-white p-6 shadow-sm">
+                <span className="mt-9 block text-lg font-bold xl:mt-10">{plan.name}</span>
+                <span className="mt-2 block text-4xl font-black">${plan.monthlyCents / 100}<span className="ml-1 text-sm font-normal text-[#60776e]">{t("/ខែ", "/month")}</span></span>
+                <div className="my-5 h-px bg-[#e3ede7]" />
+                <span className="block text-sm leading-7">{t("Upload សំឡេង/វីដេអូ", "Audio/video upload")}: <strong>{plan.uploadSeconds / 3600} {t("ម៉ោងនិយាយ", "spoken hours")}</strong></span>
+                <span className="block text-sm leading-7">{t("ប្រជុំផ្ទាល់ LiveKit", "LiveKit meetings")}: <strong>{plan.liveSeconds / 3600} {t("ម៉ោងប្រជុំ", "meeting hours")}</strong></span>
               </div>
             ))}
           </div>
           <div className="mt-10 text-center">
-            <Link href={primaryHref} className="kh-button-primary mx-auto min-h-14 w-fit px-7 text-base">
-              {user ? primaryLabel : t("ចាប់ផ្ដើមដោយឥតគិតថ្លៃ", "Start for free")}
+            <Link href={primaryHref} className="inline-flex min-h-14 items-center justify-center gap-3 rounded-xl bg-[#087862] px-7 text-base font-bold text-white shadow-lg shadow-[#087862]/15 transition hover:bg-[#06624f]">
+              {user ? primaryLabel : t("ចាប់ផ្ដើមប្រើឥតគិតថ្លៃ", "Start for free")}
               <ArrowRight className="h-5 w-5" />
             </Link>
           </div>
         </div>
       </section>
 
-      <footer className="border-t border-[#d7e9df] bg-white py-10">
-        <div className="mx-auto flex max-w-6xl flex-col items-center gap-4 px-5 text-center sm:flex-row sm:justify-between sm:text-left">
+      <footer className="relative overflow-hidden border-t border-[#e2ece5] bg-white pb-8 pt-28">
+        <Image src="/login-angkor-footer.webp" alt="" width={2200} height={676} className="pointer-events-none absolute inset-x-0 top-0 mx-auto h-32 w-full object-cover object-top opacity-25" aria-hidden="true" />
+        <div className="relative mx-auto flex max-w-7xl flex-col items-center gap-4 px-5 text-center sm:flex-row sm:justify-between sm:text-left lg:px-8">
           <div className="flex items-center gap-2 text-sm font-bold text-[#073f39]">
             <CheckCircle2 className="h-4 w-4 text-leaf" />
             KhmerMeet AI

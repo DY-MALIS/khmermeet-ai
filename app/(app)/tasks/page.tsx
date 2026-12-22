@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/ui";
 import { TaskRow } from "@/components/task-row";
 import { TaskCard } from "@/components/task-card";
 import { getServerUiText } from "@/lib/server-ui-text";
+import { startOfTodayInCambodia } from "@/lib/meeting-analytics";
 
 type TaskPriority = "low" | "medium" | "high";
 type TaskStatus = "not_started" | "in_progress" | "completed";
@@ -16,14 +17,14 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const user = await requireUser();
   const { text } = await getServerUiText();
   const params = await searchParams;
-  const now = new Date();
+  const today = startOfTodayInCambodia();
   const data = await prisma.task
     .findMany({
       where: {
         ...meetingOwnerWhere(user),
         status: params.status ? (params.status as TaskStatus) : undefined,
         priority: params.priority ? (params.priority as TaskPriority) : undefined,
-        deadline: params.overdue === "true" ? { lt: now } : undefined,
+        deadline: params.overdue === "true" ? { lt: today } : undefined,
         NOT: params.overdue === "true" ? { status: "completed" } : undefined
       },
       include: { meeting: true },
@@ -136,14 +137,14 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {tasks.map((task) => (
-                  <TaskRow key={task.id} task={task} overdue={Boolean(task.deadline && task.deadline < now && task.status !== "completed")} />
+                  <TaskRow key={task.id} task={task} overdue={Boolean(task.deadline && task.deadline < today && task.status !== "completed")} />
                 ))}
               </tbody>
             </table>
           </div>
           <div className="space-y-3 p-4 md:hidden">
             {tasks.map((task) => (
-              <TaskCard key={task.id} task={task} overdue={Boolean(task.deadline && task.deadline < now && task.status !== "completed")} />
+              <TaskCard key={task.id} task={task} overdue={Boolean(task.deadline && task.deadline < today && task.status !== "completed")} />
             ))}
           </div>
           </>
