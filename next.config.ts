@@ -30,6 +30,16 @@ const voiceModelRuntime = [
 
 const nextConfig: NextConfig = {
   agentRules: false,
+  async redirects() {
+    return [
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "khmermeet-ai.vercel.app" }],
+        destination: "https://khmermeet.angkorgate.ai/:path*",
+        permanent: false
+      }
+    ];
+  },
   experimental: {
     serverActions: {
       bodySizeLimit: "10mb"
