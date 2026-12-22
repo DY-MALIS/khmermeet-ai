@@ -114,6 +114,8 @@ export function RecordingPanel() {
   const chunks = useRef<Blob[]>([]);
   const recordingAudioContextRef = useRef<AudioContext | null>(null);
   const micMonitorFrameRef = useRef<number | null>(null);
+  const micTestRef = useRef<{ stream: MediaStream; context: AudioContext; frame: number | null } | null>(null);
+  const micTestGenerationRef = useRef(0);
   const maxMicLevelRef = useRef(0);
   const maxRawMicLevelRef = useRef(0);
   const inputGainRef = useRef<GainNode | null>(null);
@@ -134,6 +136,10 @@ export function RecordingPanel() {
   const [bluetoothNotice, setBluetoothNotice] = useState<{ tone: "ok" | "warn"; text: string } | null>(null);
   const [activeMicLabel, setActiveMicLabel] = useState("");
   const [micLevel, setMicLevel] = useState(0);
+  const [micTestLevel, setMicTestLevel] = useState(0);
+  const [micTestLabel, setMicTestLabel] = useState("");
+  const [micTestActive, setMicTestActive] = useState(false);
+  const [micTestStarting, setMicTestStarting] = useState(false);
   const [rawMicLevel, setRawMicLevel] = useState(0);
   const [micDiagnostics, setMicDiagnostics] = useState<string[]>([]);
   // Live, not part of micDiagnostics: those lines are a snapshot taken when
@@ -171,7 +177,10 @@ export function RecordingPanel() {
     if (saved) setSelectedDeviceId(saved);
     void loadAudioDevices();
 
-    return () => cleanupRecording();
+    return () => {
+      stopMicTest();
+      cleanupRecording();
+    };
     // cleanupRecording only touches refs and should run once on unmount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -355,6 +364,7 @@ export function RecordingPanel() {
     selectedDevice?.label && isBluetoothDevice(selectedDevice.label) ? selectedDevice.label : "";
 
   function rememberMicrophone(deviceId: string, manual = true) {
+    stopMicTest();
     if (manual) manuallySelectedMicRef.current = true;
     setSelectedDeviceId(deviceId);
     setActiveMicLabel("");
@@ -405,6 +415,69 @@ export function RecordingPanel() {
         : "The selected microphone could not be opened. Reconnect it and select it again.");
     }
     throw lastError;
+  }
+
+  function stopMicTest() {
+    micTestGenerationRef.current += 1;
+    const test = micTestRef.current;
+    micTestRef.current = null;
+    if (test) {
+      if (test.frame !== null) cancelAnimationFrame(test.frame);
+      test.stream.getTracks().forEach((track) => track.stop());
+      void test.context.close().catch(() => undefined);
+    }
+    setMicTestActive(false);
+    setMicTestStarting(false);
+    setMicTestLevel(0);
+  }
+
+  async function startMicTest() {
+    stopMicTest();
+    const generation = micTestGenerationRef.current;
+    setError("");
+    setMicTestStarting(true);
+    let stream: MediaStream | null = null;
+    let context: AudioContext | null = null;
+    try {
+      stream = await openMicrophoneStream();
+      if (generation !== micTestGenerationRef.current) return;
+      const track = stream.getAudioTracks()[0];
+      if (!track) throw new Error("No microphone audio track was opened.");
+      setMicTestLabel(track?.label || text.defaultMicrophone);
+      track.onended = () => stopMicTest();
+      context = new AudioContext();
+      await context.resume();
+      if (generation !== micTestGenerationRef.current) return;
+      const source = context.createMediaStreamSource(stream);
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 1024;
+      source.connect(analyser);
+      const data = new Float32Array(analyser.fftSize);
+      const test = { stream, context, frame: null as number | null };
+      micTestRef.current = test;
+      stream = null;
+      context = null;
+      setMicTestActive(true);
+      setMicTestStarting(false);
+      void loadAudioDevices();
+      const updateLevel = () => {
+        if (micTestRef.current !== test) return;
+        analyser.getFloatTimeDomainData(data);
+        let sum = 0;
+        for (const value of data) sum += value * value;
+        setMicTestLevel(Math.min(1, Math.sqrt(sum / data.length) * 12));
+        test.frame = requestAnimationFrame(updateLevel);
+      };
+      updateLevel();
+    } catch (cause) {
+      if (generation === micTestGenerationRef.current) {
+        setError(cause instanceof Error && !(cause instanceof DOMException) ? cause.message : describeMicError(cause, language));
+        setMicTestStarting(false);
+      }
+    } finally {
+      stream?.getTracks().forEach((track) => track.stop());
+      if (context) void context.close().catch(() => undefined);
+    }
   }
 
   // Read back what the track actually granted rather than guessing from the
@@ -660,6 +733,7 @@ export function RecordingPanel() {
   }
 
   async function start() {
+    stopMicTest();
     setError("");
     setQuietWarning("");
     // A recording that ended by error rather than by the stop button can
@@ -1128,6 +1202,23 @@ export function RecordingPanel() {
               Bluetooth
             </button>
           </div>
+          <button
+            className="kh-button-secondary w-full justify-center px-3"
+            type="button"
+            onClick={() => micTestActive ? stopMicTest() : void startMicTest()}
+            disabled={micTestStarting || state === "recording" || state === "paused" || uploading}
+          >
+            {micTestStarting
+              ? language === "km" ? "កំពុងបើកមីក្រូហ្វូន..." : "Opening microphone..."
+              : micTestActive
+                ? language === "km" ? "បញ្ឈប់ការសាកមីក្រូហ្វូន" : "Stop microphone test"
+                : language === "km" ? "សាកមីក្រូហ្វូនមុនថត" : "Test microphone before recording"}
+          </button>
+          {micTestActive ? (
+            <p className="text-xs font-semibold text-leaf">
+              {language === "km" ? "កំពុងសាក៖ " : "Testing: "}{micTestLabel}
+            </p>
+          ) : null}
           <p className="text-xs text-slate-500">
             {text.microphoneSetupHelp}
           </p>
@@ -1210,25 +1301,25 @@ export function RecordingPanel() {
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-3">
             <p className="text-sm font-semibold text-slate-600">{text.inputLevel}</p>
-            {state === "recording" ? (
+            {state === "recording" || micTestActive ? (
               <span className="text-xs font-semibold tabular-nums text-slate-500">
-                {Math.round(micLevel * 100)}%
+                {Math.round((state === "recording" ? micLevel : micTestLevel) * 100)}%
               </span>
             ) : null}
           </div>
           <div className="h-10 rounded-lg border border-slate-200 bg-white p-1.5 shadow-inner">
             <div
               className={`h-full rounded-md transition-all duration-150 ${
-                state !== "recording" ? "bg-slate-200" : micLevel >= 0.12 ? "bg-leaf" : "bg-saffron"
+                state !== "recording" && !micTestActive ? "bg-slate-200" : (state === "recording" ? micLevel : micTestLevel) >= 0.12 ? "bg-leaf" : "bg-saffron"
               }`}
-              style={{ width: state === "recording" ? `${Math.max(2, Math.round(micLevel * 100))}%` : "0%" }}
+              style={{ width: state === "recording" || micTestActive ? `${Math.max(2, Math.round((state === "recording" ? micLevel : micTestLevel) * 100))}%` : "0%" }}
             />
           </div>
           <p className="text-xs text-slate-500">
-            {state === "recording"
-              ? micLevel >= 0.12
+            {state === "recording" || micTestActive
+              ? (state === "recording" ? micLevel : micTestLevel) >= 0.12
                 ? text.inputGood
-                : micLevel >= 0.025
+                : (state === "recording" ? micLevel : micTestLevel) >= 0.025
                   ? text.inputWeak
                   : text.inputVeryWeak
               : state === "paused"
