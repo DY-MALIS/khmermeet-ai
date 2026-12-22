@@ -26,6 +26,10 @@ export async function proxy(request: NextRequest) {
   const isApi = pathname.startsWith("/api/");
 
   if (PUBLIC_APP_ASSETS.has(pathname)) return NextResponse.next();
+  // The root path is the public marketing homepage (app/page.tsx), which
+  // already redirects a signed-in visitor to /dashboard itself - a logged-out
+  // visitor must be able to reach it instead of bouncing straight to /login.
+  if (pathname === "/") return NextResponse.next();
 
   if (isApi && PUBLIC_API_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
     return NextResponse.next();
