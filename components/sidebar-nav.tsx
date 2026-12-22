@@ -1,6 +1,6 @@
 "use client";
 
-import { AudioLines, BarChart3, Bot, CalendarPlus, CreditCard, FileText, History, Settings, Video } from "lucide-react";
+import { AudioLines, BarChart3, Bot, CalendarPlus, CreditCard, FileText, History, Settings, Video, Volume2 } from "lucide-react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/components/ui";
@@ -16,6 +16,7 @@ type NavigationLabelKey =
   | "aiSummary"
   | "history"
   | "voices"
+  | "textToSpeech"
   | "billing"
   | "settings";
 
@@ -27,6 +28,7 @@ const nav: Array<{ href: string; labelKey: NavigationLabelKey; icon: typeof BarC
   { href: "/summaries", labelKey: "aiSummary", icon: Bot },
   { href: "/meetings", labelKey: "history", icon: History },
   { href: "/voices", labelKey: "voices", icon: AudioLines },
+  { href: "/text-to-speech", labelKey: "textToSpeech", icon: Volume2 },
   { href: "/billing", labelKey: "billing", icon: CreditCard },
   { href: "/settings", labelKey: "settings", icon: Settings }
 ];
