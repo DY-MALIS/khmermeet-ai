@@ -1,6 +1,5 @@
 /* eslint-disable @next/next/no-html-link-for-pages */
 import { Trash2 } from "lucide-react";
-import { ExternalMediaUploadPanel } from "@/components/external-media-upload-panel";
 import { RecordingPanel } from "@/components/recording-panel";
 import { deleteMeeting } from "@/lib/actions";
 import { prisma } from "@/lib/prisma";
@@ -34,7 +33,13 @@ export default async function NewMeetingPage() {
         <a className="relative z-10 inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-white/30 bg-white/10 px-4 py-2 text-sm font-bold text-white transition hover:bg-white/20" href="/meetings/call">{text.openVideoMeeting}</a>
       </div>
       <RecordingPanel />
-      <ExternalMediaUploadPanel />
+      <a href="/upload" className="kh-card flex items-center justify-between gap-3 p-4 transition hover:border-leaf/40 hover:shadow-md sm:p-5">
+        <div>
+          <p className="text-sm font-semibold text-leaf">{text.externalUploadEyebrow}</p>
+          <p className="font-bold text-ink">{text.externalUploadTitle}</p>
+        </div>
+        <span className="kh-button-secondary shrink-0">{text.externalUploadCta}</span>
+      </a>
       <section className="kh-card p-5 sm:p-6">
         <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
