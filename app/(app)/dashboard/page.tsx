@@ -4,9 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { meetingOwnerWhere, ownerWhere, requireUser } from "@/lib/session";
 import { EmptyState } from "@/components/ui";
 import { PersonalAssistant } from "@/components/personal-assistant";
-import { DashboardBillingCard } from "@/components/dashboard-billing-card";
 import { getServerUiText } from "@/lib/server-ui-text";
-import { getUsageQuota } from "@/lib/usage-quota";
 import {
   computeAverageMeetingMinutes,
   computeMeetingQualityScore,
@@ -20,7 +18,6 @@ export const revalidate = 0;
 export default async function DashboardPage() {
   const user = await requireUser();
   const uiPromise = getServerUiText();
-  const quotaPromise = getUsageQuota(user.id);
   const dataPromise = Promise.all([
     prisma.meeting.findMany({
       where: ownerWhere(user),
@@ -37,7 +34,7 @@ export default async function DashboardPage() {
   ])
     .then(([meetings, tasks, segments]) => ({ meetings, tasks, segments, dbUnavailable: false }))
     .catch(() => ({ meetings: [], tasks: [], segments: [], dbUnavailable: true }));
-  const [{ language, text }, quota, data] = await Promise.all([uiPromise, quotaPromise, dataPromise]);
+  const [{ language, text }, data] = await Promise.all([uiPromise, dataPromise]);
   const t = (km: string, en: string) => language === "km" ? km : en;
   const { meetings, tasks, segments, dbUnavailable } = data;
   const now = new Date();
@@ -70,14 +67,6 @@ export default async function DashboardPage() {
           </p>
         </div>
       </header>
-      <section id="dashboard-billing" aria-label={t("គម្រោង និងការបង់ប្រាក់", "Plans and billing")} className="scroll-mt-6 space-y-4">
-        {user.isAdmin && <a href="/settings#manual-payments" className="inline-flex min-h-11 items-center rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2 font-bold text-emerald-800">{t("គ្រប់គ្រងការបង់ប្រាក់តាមអ៊ីមែល", "Manage payments by email")}</a>}
-        <DashboardBillingCard quota={{
-          ...quota,
-          periodEnd: quota.periodEnd.toISOString(),
-          manualPaymentCreatedAt: quota.manualPaymentCreatedAt?.toISOString() ?? null
-        }} language={language} isAdmin={user.isAdmin} />
-      </section>
       <section aria-labelledby="dashboard-actions-title" className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
