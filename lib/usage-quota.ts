@@ -6,6 +6,7 @@ export type UsageKind = "upload" | "live";
 
 type Account = {
   id: string;
+  email: string;
   billing: {
     unlimitedAccess: boolean;
     stripeStatus: string;
@@ -29,6 +30,7 @@ export class UsageLimitError extends Error {
 
 export function planFor(account: Account, now: Date) {
   const billing = account.billing;
+  const freeUploadSeconds = account.email.trim().toLowerCase() === "vibol012@gmail.com" ? 60 * 60 : FREE_SECONDS;
   const paid = billing?.stripeStatus === "active" &&
     Boolean(billing.stripeSubscriptionId && billing.stripePeriodStart && billing.stripePeriodEnd) &&
     billing.stripePeriodStart!.getTime() <= now.getTime() && billing.stripePeriodEnd!.getTime() > now.getTime();
@@ -59,7 +61,7 @@ export function planFor(account: Account, now: Date) {
         planId: "free" as const,
         periodKey: `free:${now.toISOString().slice(0, 7)}`,
         periodEnd: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)),
-        limitSeconds: FREE_SECONDS,
+        limitSeconds: freeUploadSeconds,
         liveLimitSeconds: FREE_SECONDS
       };
 }

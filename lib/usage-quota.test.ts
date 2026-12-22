@@ -4,6 +4,7 @@ import { planFor } from "./usage-quota";
 
 const account = {
   id: "user-1",
+  email: "someone@example.com",
   billing: {
     unlimitedAccess: false,
     stripeStatus: "active",
@@ -66,4 +67,14 @@ test("expired or unpaid subscriptions use the free UTC calendar month", () => {
     assert.equal(current.limitSeconds, 20 * 60);
     assert.equal(current.periodKey, `free:${date.toISOString().slice(0, 7)}`);
   }
+});
+
+test("only the specified email has one hour of free upload allowance", () => {
+  const date = new Date("2026-12-22T00:00:00.000Z");
+  const special = planFor({ ...account, email: " Vibol012@GMAIL.com " }, date);
+  const other = planFor({ ...account, email: "other@gmail.com" }, date);
+  assert.equal(special.name, "free");
+  assert.equal(special.limitSeconds, 60 * 60);
+  assert.equal(special.liveLimitSeconds, 20 * 60);
+  assert.equal(other.limitSeconds, 20 * 60);
 });
