@@ -1,6 +1,9 @@
+import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowRight,
+  ArrowUpRight,
+  AudioLines,
   Bot,
   CheckCircle2,
   FileSpreadsheet,
@@ -9,7 +12,9 @@ import {
   ListChecks,
   MessageCircle,
   Mic2,
-  ShieldCheck
+  ShieldCheck,
+  Sparkles,
+  Video
 } from "lucide-react";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { getOptionalUser } from "@/lib/session";
@@ -68,44 +73,43 @@ export default async function HomePage() {
   ];
 
   const paidPlans = (["starter", "plus", "premium"] as const).map((id) => ({ id, ...BILLING_PLANS[id] }));
+  const heroWaveform = [45, 70, 55, 90, 35, 60, 85, 50, 65, 40, 75, 55, 95, 45, 60, 80, 35, 65, 50, 70];
 
   return (
     <main className="min-h-screen overflow-x-hidden bg-[#f2fbf5] text-[#073f39]">
-      <section className="relative overflow-hidden bg-[#073f39] text-white">
-        <div
-          className="pointer-events-none absolute inset-0 opacity-[0.12]"
-          style={{ backgroundImage: "radial-gradient(circle, rgba(255,255,255,0.6) 1px, transparent 1px)", backgroundSize: "24px 24px" }}
-          aria-hidden="true"
-        />
-        <div className="pointer-events-none absolute -top-32 right-[-6rem] h-96 w-96 rounded-full bg-[#0bb37e]/30 blur-3xl" aria-hidden="true" />
-        <div className="pointer-events-none absolute bottom-[-8rem] left-[-6rem] h-96 w-96 rounded-full bg-[#f5cb3f]/10 blur-3xl" aria-hidden="true" />
-
-        <div className="relative">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-5">
-            <div className="flex items-center gap-3">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/30 bg-gradient-to-br from-[#047861] to-[#04ae77] text-white shadow-lg shadow-black/15">
-                <Mic2 className="h-5 w-5" />
-              </span>
-              <span className="text-xl font-black tracking-tight text-white">
-                KhmerMeet <span className="text-[#f5cb3f]">AI</span>
-              </span>
-            </div>
-            <div className="flex items-center gap-3">
-              <LanguageSwitcher variant="auth" initialLanguage={language} />
-              <Link href={primaryHref} className="kh-button-primary min-h-10 px-4 text-sm">
-                {signInLabel}
-              </Link>
-            </div>
+      <header className="border-b border-[#d7e9df] bg-white">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4">
+          <div className="flex items-center gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-[#047861] to-[#04ae77] text-white shadow-lg shadow-black/10">
+              <Video className="h-5 w-5" />
+            </span>
+            <span className="text-xl font-black tracking-tight text-[#073f39]">
+              KhmerMeet <span className="text-[#0bb37e]">AI</span>
+            </span>
           </div>
+          <div className="flex items-center gap-3">
+            <LanguageSwitcher variant="auth" initialLanguage={language} />
+            <Link href={primaryHref} className="kh-button-primary min-h-10 px-4 text-sm">
+              {signInLabel}
+              <ArrowUpRight className="h-4 w-4" />
+            </Link>
+          </div>
+        </div>
+      </header>
 
-          <div className="mx-auto max-w-6xl px-5 py-16 sm:py-24">
+      <section className="px-5 pt-6 sm:pt-8">
+        <div className="relative mx-auto max-w-6xl overflow-hidden rounded-3xl text-white">
+          <Image src="/login-khmermeet-hero.webp" alt="" fill priority sizes="(min-width: 1152px) 1152px, 100vw" className="object-cover" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#052e28]/95 via-[#052e28]/75 to-[#052e28]/20" aria-hidden="true" />
+
+          <div className="relative px-6 py-16 sm:px-12 sm:py-24 lg:max-w-xl">
             <p className="text-sm font-bold uppercase tracking-[0.2em] text-[#f5cb3f]">
               {t("ជំនួយការប្រជុំដោយ AI", "AI meeting assistant")}
             </p>
-            <h1 className="mt-4 max-w-3xl text-4xl font-black leading-tight tracking-tight sm:text-5xl lg:text-6xl">
+            <h1 className="mt-4 text-4xl font-black leading-tight tracking-tight sm:text-5xl">
               {t("ប្រព័ន្ធជំនួយការ AI សម្រាប់កិច្ចប្រជុំឆ្លាតវៃ", "Your AI assistant for smarter meetings")}
             </h1>
-            <p className="mt-6 max-w-2xl text-lg leading-8 text-emerald-50/90">
+            <p className="mt-6 text-lg leading-8 text-emerald-50/90">
               {t(
                 "ថតកិច្ចប្រជុំ ផ្ទុកសំឡេង និងបំលែងការនិយាយជាខ្មែរ ឬអង់គ្លេសទៅជាកំណត់ត្រា សេចក្ដីសង្ខេប និងកិច្ចការមានរបៀប — ទាំងអស់ដោយ AI។",
                 "Record meetings, upload audio, and turn Khmer or English speech into organized transcripts, summaries, and action items — all with AI."
@@ -123,6 +127,34 @@ export default async function HomePage() {
             <div className="mt-8 flex items-center gap-3 text-sm font-medium text-emerald-50/80">
               <ShieldCheck className="h-5 w-5 shrink-0 text-[#6be8c3]" />
               {t("ចូលប្រើប្រាស់ដោយសុវត្ថិភាព និងការពារទិន្នន័យ", "Secure sign-in and protected meeting data")}
+            </div>
+          </div>
+
+          <div className="relative mx-6 mb-6 max-w-xs rounded-2xl bg-white p-4 text-[#073f39] shadow-2xl sm:absolute sm:bottom-6 sm:right-6 sm:mx-0 sm:mb-0 sm:w-72">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-leaf/10 text-leaf">
+                  <AudioLines className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="text-sm font-bold leading-none">{t("ជំនួយការប្រជុំ AI", "AI Meeting Assistant")}</p>
+                  <p className="mt-1 text-xs text-slate-500">{t("សំឡេងទៅជាអត្ថបទ", "Speech to text")}</p>
+                </div>
+              </div>
+              <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-leaf text-white">
+                <Sparkles className="h-3.5 w-3.5" />
+              </span>
+            </div>
+            <div className="mt-3 flex h-8 items-end gap-[2px]">
+              {heroWaveform.map((height, index) => (
+                <span key={index} className="w-full shrink-0 rounded-full bg-leaf/60" style={{ height: `${height}%` }} />
+              ))}
+            </div>
+            <div className="mt-3 border-t border-slate-100 pt-3">
+              <p className="text-xs font-bold uppercase tracking-wide text-leaf">{t("សេចក្ដីសង្ខេបដោយ AI", "AI summary")}</p>
+              <p className="mt-1 text-xs leading-5 text-slate-600">
+                {t("រៀបចំផែនការគម្រោងថ្មី និងបញ្ជាក់ការងារនៅថ្ងៃស្អែក។", "Plan the new project and confirm tomorrow's tasks.")}
+              </p>
             </div>
           </div>
         </div>
