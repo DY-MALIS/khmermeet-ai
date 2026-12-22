@@ -47,6 +47,10 @@ export type VoicePlayback = {
   // server could not voice some of the answer.
   done: Promise<"finished" | "failed">;
   stop: () => void;
+  // Decoded sentence buffers, in arrival order - the same array is mutated
+  // in place as frames decode, so it's only meaningful to read once `done`
+  // has resolved. Feed it to encodeBuffersAsWav() to get a downloadable file.
+  buffers: AudioBuffer[];
 };
 
 // Reads the /speak stream - frames of [4-byte length][WAV], one per
@@ -55,6 +59,7 @@ export type VoicePlayback = {
 export function playVoiceStream(response: Response): VoicePlayback {
   const audio = context;
   const sources: AudioBufferSourceNode[] = [];
+  const buffers: AudioBuffer[] = [];
   let stopped = false;
   const reader = response.body?.getReader();
 
@@ -102,6 +107,7 @@ export function playVoiceStream(response: Response): VoicePlayback {
           failed = true;
           break reading;
         }
+        buffers.push(decoded);
         const source = audio.createBufferSource();
         source.buffer = decoded;
         source.connect(audio.destination);
@@ -121,7 +127,55 @@ export function playVoiceStream(response: Response): VoicePlayback {
     return failed || !sources.length ? "failed" : "finished";
   })();
 
-  return { done, stop };
+  return { done, stop, buffers };
+}
+
+// Concatenates decoded sentence buffers into one playable WAV file. All
+// pieces come from the same synthesis request (same voice, same backend),
+// so they share a sample rate and channel count - this does not attempt to
+// resample a mismatched piece, it just reads it as the first buffer's format.
+export function encodeBuffersAsWav(buffers: AudioBuffer[]): Blob | null {
+  if (!buffers.length) return null;
+  const sampleRate = buffers[0].sampleRate;
+  const channels = buffers[0].numberOfChannels;
+  const totalFrames = buffers.reduce((sum, buffer) => sum + buffer.length, 0);
+
+  const pcm = new Int16Array(totalFrames * channels);
+  let frameOffset = 0;
+  for (const buffer of buffers) {
+    const channelData = Array.from({ length: channels }, (_, channel) => buffer.getChannelData(Math.min(channel, buffer.numberOfChannels - 1)));
+    for (let i = 0; i < buffer.length; i += 1) {
+      for (let channel = 0; channel < channels; channel += 1) {
+        const sample = Math.max(-1, Math.min(1, channelData[channel][i]));
+        pcm[(frameOffset + i) * channels + channel] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
+      }
+    }
+    frameOffset += buffer.length;
+  }
+
+  const blockAlign = channels * 2;
+  const dataSize = pcm.length * 2;
+  const file = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(file);
+  const writeString = (offset: number, text: string) => {
+    for (let i = 0; i < text.length; i += 1) view.setUint8(offset + i, text.charCodeAt(i));
+  };
+  writeString(0, "RIFF");
+  view.setUint32(4, 36 + dataSize, true);
+  writeString(8, "WAVE");
+  writeString(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, channels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * blockAlign, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, 16, true);
+  writeString(36, "data");
+  view.setUint32(40, dataSize, true);
+  new Int16Array(file, 44).set(pcm);
+
+  return new Blob([file], { type: "audio/wav" });
 }
 
 // A person answering says "ចាស៎..." / "បាទ..." the moment the question ends,

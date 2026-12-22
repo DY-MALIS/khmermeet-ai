@@ -1,10 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { Loader2, Square, Volume2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Download, Loader2, Square, Volume2 } from "lucide-react";
 import { useBilingualText } from "@/lib/display-language";
 import { readJsonResponse } from "@/lib/read-json-response";
-import { playVoiceStream, unlockAnswerAudio, type VoicePlayback } from "@/lib/client/answer-voice";
+import { encodeBuffersAsWav, playVoiceStream, unlockAnswerAudio, type VoicePlayback } from "@/lib/client/answer-voice";
 
 const MAX_CHARS = 2000;
 type VoiceGender = "female" | "male";
@@ -15,8 +15,18 @@ export function TextToSpeechPanel() {
   const [gender, setGender] = useState<VoiceGender>("female");
   const [status, setStatus] = useState<"idle" | "loading" | "speaking">("idle");
   const [error, setError] = useState("");
+  const [download, setDownload] = useState<{ url: string; filename: string } | null>(null);
   const playbackRef = useRef<VoicePlayback | null>(null);
   const requestRef = useRef(0);
+  const downloadUrlRef = useRef<string | null>(null);
+
+  function clearDownload() {
+    if (downloadUrlRef.current) URL.revokeObjectURL(downloadUrlRef.current);
+    downloadUrlRef.current = null;
+    setDownload(null);
+  }
+
+  useEffect(() => () => clearDownload(), []);
 
   function stop() {
     requestRef.current += 1;
@@ -31,6 +41,7 @@ export function TextToSpeechPanel() {
     const clean = text.trim();
     if (!clean) return;
     stop();
+    clearDownload();
     unlockAnswerAudio();
     const request = ++requestRef.current;
     const isCurrent = () => request === requestRef.current;
@@ -50,6 +61,12 @@ export function TextToSpeechPanel() {
       const outcome = await playback.done;
       if (!isCurrent()) return;
       if (outcome === "failed") throw new Error(t("មិនអាចអានបានទេ។", "Could not read this aloud."));
+      const wav = encodeBuffersAsWav(playback.buffers);
+      if (wav && isCurrent()) {
+        const url = URL.createObjectURL(wav);
+        downloadUrlRef.current = url;
+        setDownload({ url, filename: `khmermeet-speech-${Date.now()}.wav` });
+      }
       setStatus("idle");
     } catch (cause) {
       if (!isCurrent()) return;
@@ -101,6 +118,13 @@ export function TextToSpeechPanel() {
             {status === "loading" ? t("កំពុងរៀបចំសំឡេង...", "Preparing audio...") : t("អានឮៗ", "Read aloud")}
           </button>
         )}
+
+        {download ? (
+          <a className="kh-button-secondary" href={download.url} download={download.filename}>
+            <Download className="h-4 w-4" />
+            {t("ទាញយកឯកសារសំឡេង", "Download audio")}
+          </a>
+        ) : null}
       </div>
 
       {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
