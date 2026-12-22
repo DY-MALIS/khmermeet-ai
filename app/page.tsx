@@ -102,24 +102,24 @@ export default async function HomePage() {
         </div>
       </header>
 
-      <section className="w-full px-5 pb-14 pt-10 sm:pb-20 sm:pt-16 lg:min-h-[calc(100svh-76px)] lg:px-0 lg:py-4">
-        <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-0">
-          <div className="max-w-2xl lg:ml-[clamp(2rem,6vw,9rem)] lg:mr-8 lg:max-w-[min(42vw,850px)] lg:py-12">
+      <section className="w-full px-5 pb-14 pt-10 sm:pb-20 sm:pt-16 lg:flex lg:min-h-[min(680px,calc(100svh-76px))] lg:items-center lg:px-0 lg:py-6">
+        <div className="grid w-full items-center gap-10 lg:grid-cols-2 lg:gap-0">
+          <div className="max-w-2xl lg:ml-[clamp(2rem,6vw,9rem)] lg:mr-8 lg:max-w-[min(42vw,760px)] lg:py-8">
             <p className="inline-flex items-center gap-2 rounded-full border border-[#cce9dc] bg-[#e8f6ee] px-4 py-2 text-xs font-bold text-[#087862] sm:text-sm">
               <Sparkles className="h-4 w-4" />
               {t("ជំនួយការប្រជុំឆ្លាតវៃសម្រាប់ក្រុមការងារ", "A smarter meeting assistant for your team")}
             </p>
-            <h1 className="mt-7 text-4xl font-black leading-[1.3] tracking-tight text-[#103d34] sm:text-5xl sm:leading-[1.24] xl:text-[clamp(3.65rem,3vw,5.5rem)]">
+            <h1 className="mt-6 text-4xl font-black leading-[1.25] tracking-tight text-[#103d34] sm:text-5xl xl:text-[3rem] 2xl:text-[3.125rem]">
               {t("ពីការសន្ទនា ទៅជា", "Turn every conversation into")}{" "}
               <span className="text-[#078761]">{t("ការងារដែលច្បាស់លាស់", "clear next steps")}</span>
             </h1>
-            <p className="mt-6 max-w-2xl text-base leading-8 text-[#557169] sm:text-lg sm:leading-9 2xl:text-xl">
+            <p className="mt-5 max-w-2xl text-base leading-8 text-[#557169] sm:text-lg sm:leading-8">
               {t(
                 "ថត ឬអាប់ឡូដកិច្ចប្រជុំជាភាសាខ្មែរ និងអង់គ្លេស។ KhmerMeet AI ជួយរៀបចំអត្ថបទ សេចក្ដីសង្ខេប និងកិច្ចការដែលត្រូវធ្វើនៅកន្លែងតែមួយ។",
                 "Record or upload meetings in Khmer and English. KhmerMeet AI brings your transcript, summary, and action items together in one place."
               )}
             </p>
-            <div className="mt-8 flex flex-wrap items-center gap-3">
+            <div className="mt-7 flex flex-wrap items-center gap-3">
               <Link href={primaryHref} className="inline-flex min-h-14 items-center justify-center gap-3 rounded-xl bg-[#087862] px-6 text-sm font-bold text-white shadow-lg shadow-[#087862]/15 transition hover:-translate-y-0.5 hover:bg-[#06624f] sm:text-base">
                 {user ? primaryLabel : t("ចាប់ផ្ដើមប្រើឥតគិតថ្លៃ", "Get started free")}
                 <ArrowRight className="h-5 w-5" />
@@ -128,21 +128,21 @@ export default async function HomePage() {
                 {t("ស្វែងយល់ពីរបៀបប្រើ", "See how it works")}
               </a>
             </div>
-            <div className="mt-8 flex items-center gap-3 text-sm font-medium text-[#60796f]">
+            <div className="mt-7 flex items-center gap-3 text-sm font-medium text-[#60796f]">
               <ShieldCheck className="h-5 w-5 shrink-0 text-[#0b9a72]" />
               {t("ចូលប្រើដោយសុវត្ថិភាព និងរក្សាទុកទិន្នន័យកិច្ចប្រជុំ", "Secure sign-in and protected meeting data")}
             </div>
           </div>
 
           <div className="relative pb-12 sm:pr-5 lg:pb-0 lg:pr-0">
-            <div className="relative h-[350px] overflow-hidden rounded-[1.75rem] bg-[#063f38] shadow-2xl shadow-[#164f3d]/15 sm:h-[490px] lg:h-[calc(100svh-112px)] lg:min-h-[560px] lg:rounded-l-[2rem] lg:rounded-r-none">
-              <Image src="/home-meeting-team.webp" alt={t("ក្រុមការងារកម្ពុជាកំពុងពិភាក្សាជុំវិញកុំព្យូទ័រ និងប្រជុំតាមវីដេអូ", "Cambodian colleagues discussing a meeting with a remote teammate on a laptop")} fill priority sizes="(min-width: 1024px) 55vw, 100vw" className="object-cover object-center" />
+            <div className="relative h-[350px] overflow-hidden rounded-[1.75rem] bg-[#063f38] shadow-2xl shadow-[#164f3d]/15 sm:h-[490px] lg:h-[min(570px,calc(100svh-160px))] lg:min-h-[480px] lg:rounded-l-[2rem] lg:rounded-r-none">
+              <Image src="/home-meeting-team.webp" alt={t("ក្រុមការងារកម្ពុជាកំពុងពិភាក្សាជុំវិញកុំព្យូទ័រ និងប្រជុំតាមវីដេអូ", "Cambodian colleagues discussing a meeting with a remote teammate on a laptop")} fill priority sizes="(min-width: 1024px) 55vw, 100vw" className="object-cover object-[center_20%]" />
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#052e28]/55 via-transparent to-transparent" aria-hidden="true" />
               <div className="absolute right-5 top-5 rounded-full border border-white/35 bg-[#073f39]/85 px-4 py-2 text-xs font-bold text-white backdrop-blur-sm sm:right-7 sm:top-7">
                 {t("ខ្មែរ + English • AI", "Khmer + English • AI")}
               </div>
             </div>
-            <div className="absolute bottom-0 left-4 right-0 rounded-2xl border border-[#e0ece5] bg-white p-4 text-[#073f39] shadow-xl shadow-[#0a463a]/10 sm:left-auto sm:right-0 sm:w-80 sm:p-5 lg:bottom-8 lg:right-8">
+            <div className="absolute bottom-0 left-4 right-0 rounded-2xl border border-[#e0ece5] bg-white p-4 text-[#073f39] shadow-xl shadow-[#0a463a]/10 sm:left-auto sm:right-0 sm:w-72 lg:bottom-8 lg:right-8 xl:-left-10 xl:right-auto">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-leaf/10 text-leaf">
