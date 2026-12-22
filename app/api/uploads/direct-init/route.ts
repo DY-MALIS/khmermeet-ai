@@ -78,7 +78,7 @@ export async function POST(request: Request) {
       ? await createSupabaseChunkedUploadTicket(size, mimeType)
       : await createSupabaseUploadTicket(filename);
     if (!ticket) {
-      return NextResponse.json({ error: "Supabase Storage is not configured on this server." }, { status: 501 });
+      return NextResponse.json({ error: "Object storage is not configured on this server." }, { status: 501 });
     }
 
     return NextResponse.json(ticket);
