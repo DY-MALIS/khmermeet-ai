@@ -23,10 +23,18 @@ model User {
   subscribed    SubscriptionStatus @default(FALSE)
   billing       BillingAccount?
   manualPayments ManualPayment[]
+  liveKitRooms LiveKitRoom[]
   createdAt     DateTime           @default(now())
   meetings      Meeting[]
   voiceSamples  VoiceSample[]
   usageCharges  UsageCharge[]
+}
+
+model LiveKitRoom {
+  room      String   @id
+  ownerId   String
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
 }
 
 // Better Auth's own bookkeeping tables (session/account/verification) - see
