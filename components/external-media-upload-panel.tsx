@@ -105,7 +105,7 @@ export function ExternalMediaUploadPanel() {
       setWarning("");
       setStatus(text.uploadOpeningMeeting);
       const transcribeLater = file.size > AUDIO_PART_BYTES || duration > 45 * 60;
-      router.push(`/meetings/${meetingJson.id}${transcribeLater ? "" : "?transcribe=1"}#transcript`);
+      router.push(`/transcripts?focus=${meetingJson.id}${transcribeLater ? "" : "&autoTranscribe=1"}`);
       router.refresh();
     } catch (uploadError) {
       setStatus("");

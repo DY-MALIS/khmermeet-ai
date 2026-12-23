@@ -15,8 +15,15 @@ import { getServerUiText } from "@/lib/server-ui-text";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-export default async function TranscriptsPage() {
+export default async function TranscriptsPage({
+  searchParams
+}: {
+  searchParams?: Promise<{ focus?: string; autoTranscribe?: string }>;
+}) {
   const user = await requireUser();
+  const query = searchParams ? await searchParams : {};
+  const focusMeetingId = query.focus ?? "";
+  const autoTranscribeFocused = query.autoTranscribe === "1" || query.autoTranscribe === "true";
   const { language, text } = await getServerUiText();
   const data = await prisma.meeting
     .findMany({
@@ -80,8 +87,12 @@ export default async function TranscriptsPage() {
                     audioUrl: segment.audioUrl as string
                   }));
 
+            const isFocused = meeting.id === focusMeetingId;
             return (
-              <article className="kh-card p-5" key={meeting.id}>
+              <article
+                className={`kh-card p-5${isFocused ? " ring-2 ring-leaf/60" : ""}`}
+                key={meeting.id}
+              >
                 <div className="mb-4 flex items-start gap-3">
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-leaf/10 text-leaf">
                     {usableTranscript ? <FileText className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
@@ -129,7 +140,10 @@ export default async function TranscriptsPage() {
                   </p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     {meeting.audioUrl || meeting.transcriptSegments.some((segment) => segment.audioUrl) ? (
-                      <TranscribeAudioButton meetingId={meeting.id} />
+                      <TranscribeAudioButton
+                        meetingId={meeting.id}
+                        autoStart={isFocused && autoTranscribeFocused}
+                      />
                     ) : null}
                     <Link className="kh-button-secondary inline-flex" href={`/meetings/${meeting.id}`}>
                       {language === "km" ? "បើកកិច្ចប្រជុំ" : "Open meeting"}
