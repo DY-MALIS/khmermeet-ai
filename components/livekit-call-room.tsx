@@ -177,7 +177,7 @@ function isPlaceholderName(value: string) {
 
 export function LiveKitCallRoom({ defaultName }: { defaultName?: string } = {}) {
   const t = useBilingualText();
-  const [room, setRoom] = useState("MEETING");
+  const [room, setRoom] = useState("");
   const [name, setName] = useState(defaultName || "");
   const [title, setTitle] = useState("");
   const [isInviteGuest, setIsInviteGuest] = useState(false);
@@ -272,12 +272,26 @@ export function LiveKitCallRoom({ defaultName }: { defaultName?: string } = {}) 
     return title.trim() || `${t("ប្រជុំវីដេអូ", "Video call")} ${room}`;
   }
 
-  function inviteLink(nextRoom = room) {
+  function inviteLink(nextRoom = room, inviteToken = tokenPayload?.inviteToken) {
     const url = new URL(`${window.location.origin}/meetings/call`);
     url.searchParams.set("room", nextRoom);
     if (title.trim()) url.searchParams.set("title", title.trim());
-    if (tokenPayload?.inviteToken) url.searchParams.set("invite", tokenPayload.inviteToken);
+    if (inviteToken) url.searchParams.set("invite", inviteToken);
     return url.toString();
+  }
+
+  async function readyInviteLink() {
+    if (tokenPayload?.inviteToken) return inviteLink(tokenPayload.room, tokenPayload.inviteToken);
+    const response = await fetch("/api/livekit-invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ room, inviteToken: readInviteToken() })
+    });
+    const result = await readJsonResponse<{ room?: string; inviteToken?: string; error?: string }>(response);
+    if (!response.ok || !result.room || !result.inviteToken) {
+      throw new Error(result.error || "Could not create an invite link.");
+    }
+    return inviteLink(result.room, result.inviteToken);
   }
 
   async function joinRoom() {
@@ -323,7 +337,7 @@ export function LiveKitCallRoom({ defaultName }: { defaultName?: string } = {}) 
       setCallMedia({ audio: nextMicrophoneOn, video: nextCameraOn });
       setTokenPayload(data);
       if (notices.length) setNotice(notices.join(" "));
-      window.history.replaceState(null, "", inviteLink(data.room));
+      window.history.replaceState(null, "", inviteLink(data.room, data.inviteToken));
     } catch (error) {
       setError(error instanceof Error ? error.message : t("មិនអាចចូលប្រជុំវីដេអូ HD បានទេ។", "Could not join the HD video call."));
     } finally {
@@ -332,13 +346,24 @@ export function LiveKitCallRoom({ defaultName }: { defaultName?: string } = {}) 
   }
 
   async function copyInvite() {
-    const url = inviteLink();
-    await navigator.clipboard?.writeText(url).catch(() => undefined);
-    setNotice(t("បានចម្លងតំណអញ្ជើញ។ អ្នកចូលរួមអាចវាយឈ្មោះ រួចចូលរួមបាន។", "Invite link copied. Participants can enter their names and join."));
+    try {
+      const url = await readyInviteLink();
+      if (!navigator.clipboard) throw new Error("Clipboard access is unavailable in this browser.");
+      await navigator.clipboard.writeText(url);
+      setNotice(t("បានចម្លងតំណអញ្ជើញ។ អ្នកចូលរួមអាចវាយឈ្មោះ រួចចូលរួមបាន។", "Invite link copied. Participants can enter their names and join."));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not copy invite link.");
+    }
   }
 
   async function shareInvite() {
-    const url = inviteLink();
+    let url: string;
+    try {
+      url = await readyInviteLink();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not create invite link.");
+      return;
+    }
     if (navigator.share) {
       await navigator.share({
         title: meetingTitle(),

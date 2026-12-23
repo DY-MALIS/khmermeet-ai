@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { AccessToken } from "livekit-server-sdk";
 import { getOptionalUser } from "@/lib/session";
-import { cleanRoomName, createInviteToken, verifyInviteToken } from "@/lib/livekit-invite";
+import { cleanRoomName, createInviteToken } from "@/lib/livekit-invite";
+import { liveKitRoomAccess } from "@/lib/livekit-room-access";
 import { MAX_MEETING_DURATION_SECONDS } from "@/lib/meeting-duration";
 import { chargeAudioUsage, requireAudioAllowance, UsageLimitError } from "@/lib/usage-quota";
 
@@ -26,8 +27,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Room code is required." }, { status: 400 });
     }
 
-    if (!user && !verifyInviteToken(room, body.inviteToken)) {
-      return NextResponse.json({ error: "Invite link is required to join this call as a guest." }, { status: 401 });
+    const access = await liveKitRoomAccess(room, user?.id ?? null, body.inviteToken);
+    if (!access) {
+      return NextResponse.json({ error: "An invite link is required to join this room." }, { status: 403 });
     }
 
     if (!livekitUrl || !apiKey || !apiSecret) {
@@ -78,7 +80,7 @@ export async function POST(request: Request) {
       room,
       identity,
       name,
-      inviteToken: createInviteToken(room),
+      inviteToken: access === "owner" ? createInviteToken(room) : body.inviteToken,
       usageSessionId
     });
   } catch (error) {
