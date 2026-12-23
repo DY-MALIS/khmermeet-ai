@@ -168,6 +168,7 @@ model BillingAccount {
   manualPlan            String   @default("starter")
   manualPeriodStart     DateTime?
   manualPeriodEnd       DateTime?
+  stripeSyncedAt        DateTime?
 }
 
 model BillingSettings {
@@ -233,6 +234,8 @@ model Meeting {
   audioChunks        MeetingAudioChunk[]
   createdAt          DateTime                   @default(now())
   updatedAt          DateTime                   @updatedAt
+
+  @@index([createdById, createdAt])
 }
 
 model AudioArchiveCleanup {
@@ -255,6 +258,8 @@ model Decision {
   sourceText String?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
+
+  @@index([meetingId])
 }
 
 // `meetingId`, `url`, `fileName` exist on the live production table but were
@@ -299,6 +304,8 @@ model Task {
   sourceText   String?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
+
+  @@index([meetingId])
 }
 
 model MeetingTranscriptSegment {
