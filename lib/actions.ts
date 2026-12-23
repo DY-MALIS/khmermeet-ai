@@ -6,6 +6,7 @@ import { meetingOwnerWhere, ownerWhere, requireUser } from "@/lib/session";
 import { extractMeetingTasks, generateMeetingSummary } from "@/lib/ai/openrouter";
 import { hasUsableTranscript } from "@/lib/transcript-quality";
 import { deleteStoredAudio, normalizeTranscriptionLanguageMode } from "@/lib/storage";
+import { recordingLinkedElsewhere } from "@/lib/recording-link";
 
 type TaskPriority = "low" | "medium" | "high";
 type TaskStatus = "not_started" | "in_progress" | "completed";
@@ -170,7 +171,11 @@ export async function deleteMeeting(formData: FormData) {
   });
   if (!meeting) throw new Error("No meeting found.");
   await prisma.meeting.delete({ where: { id } });
-  const audioUrls = new Set([meeting.audioUrl, ...meeting.transcriptSegments.map((segment) => segment.audioUrl)].filter(Boolean));
-  await Promise.all([...audioUrls].map((audioUrl) => deleteStoredAudio(audioUrl).catch(() => undefined)));
+  const audioUrls = new Set([meeting.audioUrl, ...meeting.transcriptSegments.map((segment) => segment.audioUrl)].filter((url): url is string => Boolean(url)));
+  await Promise.all([...audioUrls].map(async (audioUrl) => {
+    // Older uploads may have reused a global hash entry across accounts.
+    if (await recordingLinkedElsewhere(audioUrl)) return;
+    await deleteStoredAudio(audioUrl).catch(() => undefined);
+  }));
   revalidateMeetingViews(id);
 }

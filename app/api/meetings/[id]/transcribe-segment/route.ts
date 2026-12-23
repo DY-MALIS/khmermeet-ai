@@ -6,6 +6,7 @@ import { getEgressSegmentDurationSeconds } from "@/lib/livekit-egress";
 import { downloadStoredAudio, normalizeTranscriptionLanguageMode, transcribeAudio } from "@/lib/storage";
 import { hasUsableTranscript } from "@/lib/transcript-quality";
 import { rateLimitResponse } from "@/lib/rate-limit";
+import { isEgressSegmentForMeeting } from "@/lib/recording-access";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -26,6 +27,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const objectPath = typeof body.objectPath === "string" ? body.objectPath.trim() : "";
     if (!objectPath.startsWith("vault/livekit-egress/") || objectPath.includes("..")) {
       return NextResponse.json({ error: "Invalid segment path." }, { status: 400 });
+    }
+    if (!isEgressSegmentForMeeting(meeting.audioUrl, objectPath)) {
+      return NextResponse.json({ error: "Audio segment not found." }, { status: 404 });
     }
     const index = Number(body.index ?? 0);
     const languageMode = normalizeTranscriptionLanguageMode(body.languageMode);

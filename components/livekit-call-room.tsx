@@ -318,12 +318,16 @@ export function LiveKitCallRoom({ defaultName }: { defaultName?: string } = {}) 
       });
       const data = await readJsonResponse<TokenPayload & { error?: string }>(response);
       if (!response.ok) throw new Error(extractApiError(data, t("សំណើមិនជោគជ័យ។", "Request failed.")));
+      setRoom(data.room);
+      localStorage.setItem("khmermeet-meeting-room", data.room);
       setCameraOn(nextCameraOn);
       setMicrophoneOn(nextMicrophoneOn);
       setCallMedia({ audio: nextMicrophoneOn, video: nextCameraOn });
       setTokenPayload(data);
       if (notices.length) setNotice(notices.join(" "));
-      window.history.replaceState(null, "", inviteLink(data.room));
+      const callUrl = new URL(inviteLink(data.room));
+      if (data.inviteToken) callUrl.searchParams.set("invite", data.inviteToken);
+      window.history.replaceState(null, "", callUrl);
     } catch (error) {
       setError(error instanceof Error ? error.message : t("មិនអាចចូលប្រជុំវីដេអូ HD បានទេ។", "Could not join the HD video call."));
     } finally {

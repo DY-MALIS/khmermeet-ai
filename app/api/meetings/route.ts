@@ -7,6 +7,7 @@ import { hasUsableTranscript } from "@/lib/transcript-quality";
 import { normalizeTranscriptionLanguageMode } from "@/lib/storage";
 import { chargeAudioUsage, UsageLimitError } from "@/lib/usage-quota";
 import { verifiedStoredAudioUsage } from "@/lib/verified-audio-duration";
+import { recordingLinkedElsewhere } from "@/lib/recording-link";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -43,6 +44,9 @@ export async function POST(request: Request) {
 
     if (!audioUrl) {
       return NextResponse.json({ error: "Missing uploaded audio or video URL." }, { status: 400 });
+    }
+    if (await recordingLinkedElsewhere(audioUrl)) {
+      return NextResponse.json({ error: "Recording not found." }, { status: 404 });
     }
 
     await prisma.user.upsert({

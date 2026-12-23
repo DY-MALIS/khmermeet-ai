@@ -16,6 +16,10 @@ export function cleanRoomName(value: unknown) {
   return room.replace(/[^A-Z0-9_-]/g, "").slice(0, 64);
 }
 
+export function roomForTokenRequest(requestedRoom: string, hasInvite: boolean) {
+  return hasInvite ? requestedRoom : `KM-${crypto.randomUUID().replace(/-/g, "").slice(0, 20).toUpperCase()}`;
+}
+
 // Signing key for guest invite links. This used to prefer NEXTAUTH_SECRET,
 // a leftover from the auth system removed in ba5ab16 that only still works
 // because the variable happens to remain set in production - deleting that

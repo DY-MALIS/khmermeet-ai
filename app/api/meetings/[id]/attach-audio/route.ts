@@ -5,6 +5,7 @@ import { ownerWhere, requireUser } from "@/lib/session";
 import { isPlaceholderParticipantName, normalizeTranscriptionLanguageMode } from "@/lib/storage";
 import { listLiveKitParticipantNames } from "@/lib/livekit-egress";
 import { verifiedStoredAudioUsage } from "@/lib/verified-audio-duration";
+import { recordingLinkedElsewhere } from "@/lib/recording-link";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -23,6 +24,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const speakerNames = normalizeSpeakerNames([...normalizeSpeakerNames(body.speakerNames), ...liveKitSpeakerNames]);
     const meeting = await prisma.meeting.findFirst({ where: { id, ...ownerWhere(user) } });
     if (!meeting) return NextResponse.json({ error: "No meeting found." }, { status: 404 });
+    if (await recordingLinkedElsewhere(audioUrl, id)) return NextResponse.json({ error: "Recording not found." }, { status: 404 });
     const usage = await verifiedStoredAudioUsage(audioUrl);
     const verifiedDuration = usage.durationSeconds;
     const nextSpeakerNames = [

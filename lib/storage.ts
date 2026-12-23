@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "fs/promises";
 import { rm, unlink } from "fs/promises";
 import path from "path";
-import { createHash, createHmac, timingSafeEqual } from "crypto";
+import { createHmac, timingSafeEqual } from "crypto";
 import { DeleteObjectsCommand, GetObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import {
@@ -600,21 +600,8 @@ export async function deleteStoredAudio(audioUrl: string | null | undefined) {
 
 export async function saveLocalAudio(file: File) {
   const bytes = Buffer.from(await file.arrayBuffer());
-  // Two unrelated recordings of real speech essentially never hash the
-  // same, so in real traffic a match is almost always a retried/resubmitted
-  // save of the exact same recording - e.g. a client retry after a dropped
-  // response. Reusing the existing object instead of writing a second copy
-  // is what stops storage from accumulating duplicate audio over time (see
-  // AudioBlobIndex below). The one case that *can* collide for real is near-
-  // silent audio - a short clip that's mostly/entirely silence can encode to
-  // identical bytes across two completely unrelated recordings, and deleting
-  // one owner's meeting deletes the shared object out from under the
-  // other's (lib/actions.ts deletes every audioUrl a meeting owns). Below
-  // MIN_DEDUPLICATED_AUDIO_BYTES that's not a safe trade, so small clips
-  // skip the index entirely and are simply never deduplicated.
-  const hash = sha256Hex(bytes);
-  const duplicateUrl = await findDuplicateAudioUrl(hash, bytes.length);
-  if (duplicateUrl) return duplicateUrl;
+  // Give each upload its own object. The old global hash index could reuse
+  // another tenant's URL and let either meeting delete their shared audio.
 
   const ext = file.type.includes("video/mp4")
     ? "mp4"
@@ -629,7 +616,6 @@ export async function saveLocalAudio(file: File) {
 
   const storedUrl = await saveAudioToStorage(name, file.type || "audio/webm", bytes);
   if (storedUrl) {
-    await recordAudioHash(hash, storedUrl, bytes.length);
     return storedUrl;
   }
 
@@ -641,12 +627,7 @@ export async function saveLocalAudio(file: File) {
   const fullPath = getLocalAudioPath(name);
   await writeFile(fullPath, bytes);
   const url = `/api/uploads/${name}`;
-  await recordAudioHash(hash, url, bytes.length);
   return url;
-}
-
-function sha256Hex(data: Buffer) {
-  return createHash("sha256").update(data).digest("hex");
 }
 
 // An index miss - including the table not existing yet on an older deploy -

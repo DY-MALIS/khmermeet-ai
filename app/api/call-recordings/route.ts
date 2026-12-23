@@ -9,6 +9,7 @@ import { rateLimitResponse } from "@/lib/rate-limit";
 import { clampMeetingDurationSeconds } from "@/lib/meeting-duration";
 import { verifiedStoredAudioUsage } from "@/lib/verified-audio-duration";
 import { chargeAudioUsage, UsageLimitError } from "@/lib/usage-quota";
+import { recordingLinkedElsewhere } from "@/lib/recording-link";
 
 export const maxDuration = 300;
 
@@ -20,6 +21,9 @@ export async function POST(request: Request) {
     const rawTranscript = typeof body.transcript === "string" ? body.transcript.trim() : "";
     const transcript = hasUsableTranscript(rawTranscript) ? rawTranscript : "";
     const audioUrl = typeof body.audioUrl === "string" && body.audioUrl.trim() ? body.audioUrl.trim() : null;
+    if (audioUrl && await recordingLinkedElsewhere(audioUrl)) {
+      return NextResponse.json({ error: "Recording not found." }, { status: 404 });
+    }
     const duration = clampMeetingDurationSeconds(body.duration);
     // Owner decision (2026-09-02): don't default to the account's own name
     // just because they're the one who clicked record - that's a guess, not

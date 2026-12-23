@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { AccessToken } from "livekit-server-sdk";
 import { getOptionalUser } from "@/lib/session";
-import { cleanRoomName, createInviteToken, verifyInviteToken } from "@/lib/livekit-invite";
+import { cleanRoomName, createInviteToken, roomForTokenRequest, verifyInviteToken } from "@/lib/livekit-invite";
 import { MAX_MEETING_DURATION_SECONDS } from "@/lib/meeting-duration";
 import { chargeAudioUsage, requireAudioAllowance, UsageLimitError } from "@/lib/usage-quota";
 
@@ -15,20 +15,24 @@ function cleanDisplayName(value: unknown) {
 export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => ({}));
-    const room = cleanRoomName(body.room);
+    const requestedRoom = cleanRoomName(body.room);
     const name = cleanDisplayName(body.name);
     const user = await getOptionalUser();
     const livekitUrl = process.env.NEXT_PUBLIC_LIVEKIT_URL?.trim() || process.env.LIVEKIT_URL?.trim();
     const apiKey = process.env.LIVEKIT_API_KEY?.trim();
     const apiSecret = process.env.LIVEKIT_API_SECRET?.trim();
 
-    if (!room) {
+    if (!requestedRoom) {
       return NextResponse.json({ error: "Room code is required." }, { status: 400 });
     }
 
-    if (!user && !verifyInviteToken(room, body.inviteToken)) {
-      return NextResponse.json({ error: "Invite link is required to join this call as a guest." }, { status: 401 });
+    const hasInvite = verifyInviteToken(requestedRoom, body.inviteToken);
+    if (!user && !hasInvite) {
+      return NextResponse.json({ error: "Invite link is required to join this call." }, { status: 401 });
     }
+    // A signed-in caller without an invite is starting a fresh room. Do not
+    // trust the client-supplied code as authority over an existing room.
+    const room = roomForTokenRequest(requestedRoom, hasInvite);
 
     if (!livekitUrl || !apiKey || !apiSecret) {
       return NextResponse.json(

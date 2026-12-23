@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/session";
+import { canManageLegacyEgress } from "@/lib/recording-access";
 import { stopLiveKitRoomRecordingAndWait } from "@/lib/livekit-egress";
 
 export const dynamic = "force-dynamic";
@@ -7,7 +8,8 @@ export const maxDuration = 60;
 
 export async function POST(request: Request) {
   try {
-    await requireUser();
+    const user = await requireUser();
+    if (!canManageLegacyEgress(user)) return NextResponse.json({ error: "Recording not found." }, { status: 404 });
     const body = await request.json().catch(() => ({}));
     const fileEgressId = typeof body.fileEgressId === "string" ? body.fileEgressId.trim() : "";
     const trackEgressIds = Array.isArray(body.trackEgressIds)

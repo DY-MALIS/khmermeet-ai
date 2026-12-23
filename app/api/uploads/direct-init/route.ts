@@ -3,8 +3,6 @@ import {
   createStorageChunkedUploadTicket,
   createStorageUploadTicket,
   deleteStoredAudio,
-  findDuplicateAudioUrl,
-  recordAudioHash,
   verifyChunkCleanupToken
 } from "@/lib/storage";
 import { AUDIO_PART_BYTES, MAX_DIRECT_AUDIO_BYTES } from "@/lib/chunked-audio";
@@ -41,7 +39,7 @@ async function authorizeDirectUpload(body: Record<string, unknown>) {
   }
   const hasOwnerAccess = Boolean(user) && (meeting.createdById === user?.id || isAdminEmail(user?.email));
   if (!hasOwnerAccess && !verifyMeetingInviteToken(meeting.smartNote, body.room, body.inviteToken)) {
-    return NextResponse.json({ error: "Invite link is required to upload this recording." }, { status: 401 });
+    return NextResponse.json({ error: "No live recording found for this upload." }, { status: 404 });
   }
   return null;
 }
@@ -59,15 +57,6 @@ export async function POST(request: Request) {
     }
     const authError = await authorizeDirectUpload(body);
     if (authError) return authError;
-
-    // The client hashes the recording before asking for an upload ticket.
-    // A match means these exact bytes were already saved (almost always a
-    // retry of this same upload) - hand back that audioUrl and skip
-    // issuing a ticket, so the browser never re-uploads it.
-    if (isAudioHash(body.hash)) {
-      const existingUrl = await findDuplicateAudioUrl(body.hash, size);
-      if (existingUrl) return NextResponse.json({ audioUrl: existingUrl, duplicate: true });
-    }
 
     const ext = cleanExtension(body.ext);
     const filename = `${Date.now()}-${crypto.randomUUID()}.${ext}`;
@@ -105,7 +94,8 @@ export async function PATCH(request: Request) {
     const authError = await authorizeDirectUpload(body);
     if (authError) return authError;
 
-    await recordAudioHash(body.hash, audioUrl, size);
+    // Keep the client confirmation response. The global hash index cannot
+    // safely hand another tenant's recording URL back on a later upload.
     return NextResponse.json({ ok: true });
   } catch {
     // Recording the hash is an optimization, not the upload itself - a

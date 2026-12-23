@@ -4,6 +4,7 @@ import { isPlaceholderParticipantName, normalizeTranscriptionLanguageMode } from
 import { clampMeetingDurationMs, isRecentLiveMeeting } from "@/lib/meeting-duration";
 import { getOptionalUser, isAdminEmail } from "@/lib/session";
 import { verifyMeetingInviteToken } from "@/lib/livekit-invite";
+import { recordingLinkedElsewhere } from "@/lib/recording-link";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 15;
@@ -30,7 +31,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
     const hasOwnerAccess = Boolean(user) && (meeting.createdById === user?.id || isAdminEmail(user?.email));
     if (!hasOwnerAccess && !verifyMeetingInviteToken(meeting.smartNote, body.room, body.inviteToken)) {
-      return NextResponse.json({ error: "Invite link is required to register this recording." }, { status: 401 });
+      return NextResponse.json({ error: "No live recording found for this meeting." }, { status: 404 });
     }
 
     const speakerIdentity = String(body.speakerIdentity ?? "").trim();
@@ -39,6 +40,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const durationMs = clampMeetingDurationMs(body.durationMs);
     if (!speakerIdentity || !audioUrl) {
       return NextResponse.json({ error: "speakerIdentity, audioUrl, and durationMs are required." }, { status: 400 });
+    }
+    if (!audioUrl.startsWith("/api/storage/vault/audio/") || audioUrl.includes("..")) {
+      return NextResponse.json({ error: "Invalid recording URL." }, { status: 400 });
+    }
+    if (await recordingLinkedElsewhere(audioUrl, id)) {
+      return NextResponse.json({ error: "Recording not found." }, { status: 404 });
     }
     const languageMode = normalizeTranscriptionLanguageMode(body.languageMode);
     const displayName = speakerName || speakerIdentity;
