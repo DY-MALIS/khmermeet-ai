@@ -23,12 +23,10 @@ export default async function MeetingCallPage({
   // would otherwise redirect every unauthenticated visitor unconditionally,
   // even one proxy.ts's own edge bypass already decided to let through.
   const hasInviteParams = Boolean(params.room && params.invite);
-  const user = await getOptionalUser();
+  const [user, { text }] = await Promise.all([getOptionalUser(), getServerUiText()]);
   if (!hasInviteParams && !user) {
     redirect("/login?callbackUrl=/meetings/call");
   }
-
-  const { text } = await getServerUiText();
 
   const content = (
     <div className="space-y-5 sm:space-y-6">

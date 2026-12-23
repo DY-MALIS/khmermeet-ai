@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { Trash2 } from "lucide-react";
 import { RecordingPanel } from "@/components/recording-panel";
 import { deleteMeeting } from "@/lib/actions";
@@ -13,16 +14,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export default async function NewMeetingPage() {
-  const user = await requireUser();
-  const { text } = await getServerUiText();
-  const recordings = await prisma.meeting
-    .findMany({
-      where: { ...ownerWhere(user), audioUrl: { not: null } },
-      select: { id: true, title: true, createdAt: true, duration: true, audioUrl: true },
-      orderBy: { createdAt: "desc" },
-      take: 8
-    })
-    .catch(() => []);
+  const [user, { text }] = await Promise.all([requireUser(), getServerUiText()]);
 
   return (
     <div className="mx-auto max-w-5xl space-y-6">
@@ -42,6 +34,24 @@ export default async function NewMeetingPage() {
         </div>
         <span className="kh-button-secondary shrink-0">{text.externalUploadCta}</span>
       </Link>
+      <Suspense fallback={<div className="kh-card h-36 animate-pulse" role="status" aria-label="Loading saved recordings" />}>
+        <SavedRecordings user={user} text={text} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function SavedRecordings({ user, text }: { user: Awaited<ReturnType<typeof requireUser>>; text: Awaited<ReturnType<typeof getServerUiText>>["text"] }) {
+  const recordings = await prisma.meeting
+    .findMany({
+      where: { ...ownerWhere(user), audioUrl: { not: null } },
+      select: { id: true, title: true, createdAt: true, duration: true, audioUrl: true },
+      orderBy: { createdAt: "desc" },
+      take: 8
+    })
+    .catch(() => []);
+
+  return (
       <section className="kh-card p-5 sm:p-6">
         <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -87,6 +97,5 @@ export default async function NewMeetingPage() {
           </div>
         )}
       </section>
-    </div>
   );
 }

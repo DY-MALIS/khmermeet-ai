@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import {
   ArrowRight, CalendarDays, CheckCircle2, Clock3, FileAudio2, FileText,
   ListTodo, Mic, UploadCloud, Video
@@ -18,10 +19,36 @@ export const revalidate = 0;
 const dayMs = 86_400_000;
 
 export default async function DashboardPage() {
-  const user = await requireUser();
-  const { language, text } = await getServerUiText();
+  const [user, ui] = await Promise.all([requireUser(), getServerUiText()]);
+  const { language, text } = ui;
   const t = (km: string, en: string) => language === "km" ? km : en;
-  const meetingWhere = { createdById: user.id };
+  return (
+    <div className="space-y-6 pb-8">
+      <header className="flex flex-col gap-4 rounded-[1.5rem] bg-[#073f39] p-5 text-white shadow-lg shadow-[#073f39]/10 sm:p-7 xl:flex-row xl:items-center xl:justify-between">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-200">{text.welcome}, {user.name}</p>
+          <h1 className="mt-2 text-2xl font-black sm:text-3xl">{text.dashboardTitle}</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-emerald-50/80">
+            {t("មើលការប្រជុំ ឯកសារសំឡេង និងកិច្ចការរបស់អ្នកនៅកន្លែងតែមួយ។", "Your meetings, recordings, and action items in one place.")}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <QuickLink href="/meetings/new" icon={Mic} label={text.startMeetingRecording} primary />
+          <QuickLink href="/upload" icon={UploadCloud} label={t("បញ្ចូលឯកសារថ្មី", "Upload a file")} />
+          <QuickLink href="/meetings/call" icon={Video} label={text.openVideoMeeting} />
+        </div>
+      </header>
+      <Suspense fallback={<DashboardContentLoading />}>
+        <DashboardContent userId={user.id} ui={ui} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function DashboardContent({ userId, ui }: { userId: string; ui: Awaited<ReturnType<typeof getServerUiText>> }) {
+  const { language, text } = ui;
+  const t = (km: string, en: string) => language === "km" ? km : en;
+  const meetingWhere = { createdById: userId };
   const taskWhere = { meeting: meetingWhere };
   const today = startOfTodayInCambodia();
   const weekStart = new Date(today.getTime() - 6 * dayMs - 7 * 3_600_000);
@@ -91,22 +118,7 @@ export default async function DashboardPage() {
   });
 
   return (
-    <div className="space-y-6 pb-8">
-      <header className="flex flex-col gap-4 rounded-[1.5rem] bg-[#073f39] p-5 text-white shadow-lg shadow-[#073f39]/10 sm:p-7 xl:flex-row xl:items-center xl:justify-between">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-emerald-200">{text.welcome}, {user.name}</p>
-          <h1 className="mt-2 text-2xl font-black sm:text-3xl">{text.dashboardTitle}</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-emerald-50/80">
-            {t("មើលការប្រជុំ ឯកសារសំឡេង និងកិច្ចការរបស់អ្នកនៅកន្លែងតែមួយ។", "Your meetings, recordings, and action items in one place.")}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <QuickLink href="/meetings/new" icon={Mic} label={text.startMeetingRecording} primary />
-          <QuickLink href="/upload" icon={UploadCloud} label={t("បញ្ចូលឯកសារថ្មី", "Upload a file")} />
-          <QuickLink href="/meetings/call" icon={Video} label={text.openVideoMeeting} />
-        </div>
-      </header>
-
+    <>
       {data.dbUnavailable ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-ink">{text.dashboardDbUnavailable}</div>
       ) : (
@@ -225,6 +237,18 @@ export default async function DashboardPage() {
           <PersonalAssistant />
         </>
       )}
+    </>
+  );
+}
+
+function DashboardContentLoading() {
+  return (
+    <div role="status" aria-live="polite" className="space-y-4">
+      <span className="sr-only">Loading dashboard data</span>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-hidden="true">
+        {Array.from({ length: 4 }, (_, index) => <div key={index} className="h-32 animate-pulse rounded-2xl bg-white" />)}
+      </div>
+      <div className="h-56 animate-pulse rounded-2xl bg-white" aria-hidden="true" />
     </div>
   );
 }
