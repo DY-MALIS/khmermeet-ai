@@ -200,6 +200,21 @@ export function TranscribeAudioButton({
     void transcribe();
   }, [autoStart, hasTranscript, pending, transcribe]);
 
+  // Re-transcribing replaces the saved transcript outright (unlike
+  // continuing an unfinished pass, which only fills in missing parts) -
+  // confirm first so a stray click can't silently throw away a transcript
+  // that was already reviewed or edited.
+  const willReplaceTranscript = hasTranscript && (!hasUnfinishedTranscription || processingMode === "fresh");
+  function onTranscribeClick() {
+    if (willReplaceTranscript && !window.confirm(
+      t(
+        "AI នឹងស្តាប់សំឡេងម្ដងទៀត ហើយជំនួសអត្ថបទបច្ចុប្បន្នទាំងស្រុង។ សកម្មភាពនេះមិនអាចត្រឡប់វិញបានទេ។ បន្តទេ?",
+        "AI will listen to the audio again and replace the current transcript entirely. This cannot be undone. Continue?"
+      )
+    )) return;
+    void transcribe();
+  }
+
   return (
     <div className="space-y-3 rounded-2xl border border-leaf/10 bg-gradient-to-br from-white to-emerald-50/50 p-4 shadow-sm">
       <div>
@@ -259,7 +274,7 @@ export function TranscribeAudioButton({
           <option value="km">{t("ខ្មែរ (បកប្រែទាំងអស់ជាខ្មែរ)", "Khmer (translate all speech to Khmer)")}</option>
           <option value="en">{t("អង់គ្លេស (បកប្រែទាំងអស់ជាអង់គ្លេស)", "English (translate all speech to English)")}</option>
         </select>
-        <button className="kh-button-primary sm:w-auto" disabled={pending || recognizing || translating} onClick={transcribe} type="button">
+        <button className="kh-button-primary sm:w-auto" disabled={pending || recognizing || translating} onClick={onTranscribeClick} type="button">
           {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />}
           {pending ? t("កំពុងបំលែងសំឡេង...", "Transcribing audio...")
             : hasTranscript && hasUnfinishedTranscription && processingMode === "resume"
