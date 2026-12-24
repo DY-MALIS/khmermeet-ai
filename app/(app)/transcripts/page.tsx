@@ -2,7 +2,7 @@ import { FileText, Volume2 } from "lucide-react";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { ownerWhere, requireUser } from "@/lib/session";
-import { AnalyzeInWorkspaceButton } from "@/components/analyze-in-workspace-button";
+import { TranscriptCardBody } from "@/components/transcript-card-body";
 import { EmptyState } from "@/components/ui";
 import { formatMeetingDuration } from "@/lib/time-format";
 import { hasUsableTranscript } from "@/lib/transcript-quality";
@@ -128,10 +128,7 @@ export default async function TranscriptsPage({
                   </div>
                 )}
                 {usableTranscript ? (
-                  <div className="space-y-3">
-                    <p className="line-clamp-6 whitespace-pre-wrap text-sm leading-7 text-slate-700">{transcript}</p>
-                    <AnalyzeInWorkspaceButton transcript={transcript} />
-                  </div>
+                  <TranscriptCardBody meetingId={meeting.id} initialTranscript={transcript} />
                 ) : (
                   <div className="rounded-lg border border-dashed border-slate-200 p-4 text-sm leading-6 text-slate-600">
                     <p className="font-semibold text-ink">{text.noRealTranscript}</p>
