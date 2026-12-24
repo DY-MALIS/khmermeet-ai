@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { isPaidPlan } from "@/lib/billing-plans";
+import { logBillingAuditEvent } from "@/lib/billing-audit";
 
 async function requireAdmin() {
   const user = await requireUser();
@@ -71,6 +72,13 @@ export async function POST(request: Request) {
     await tx.manualPayment.update({
       where: { id: payment.id },
       data: { status: body.action === "approve" ? "approved" : "rejected", reviewedAt: now, reviewedById: adminId }
+    });
+    await logBillingAuditEvent(tx, {
+      actorUserId: adminId,
+      targetUserId: payment.userId,
+      action: body.action === "approve" ? "approve_payment" : "reject_payment",
+      paymentId: payment.id,
+      plan: payment.plan
     });
     return { ok: true };
   });

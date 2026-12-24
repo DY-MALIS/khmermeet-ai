@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { BILLING_PLANS, isPaidPlan } from "@/lib/billing-plans";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
+import { logBillingAuditEvent } from "@/lib/billing-audit";
 
 export async function POST(request: Request) {
   let adminId: string;
@@ -45,6 +46,13 @@ export async function POST(request: Request) {
         where: { userId: target.id },
         create: { userId: target.id, manualPaymentId: payment.id, manualPlan: planId, manualPeriodStart: now, manualPeriodEnd: end },
         update: { manualPaymentId: payment.id, manualPlan: planId, manualPeriodStart: now, manualPeriodEnd: end }
+      });
+      await logBillingAuditEvent(tx, {
+        actorUserId: adminId,
+        targetUserId: target.id,
+        action: "grant_plan_by_email",
+        paymentId: payment.id,
+        plan: planId
       });
       return { ok: true, email: target.email, name: target.name, plan: planId, amountCents: BILLING_PLANS[planId].monthlyCents, periodEnd: end };
     });
