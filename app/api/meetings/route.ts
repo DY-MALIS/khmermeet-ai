@@ -57,7 +57,10 @@ export async function POST(request: Request) {
 
     const usage = await verifiedStoredAudioUsage(audioUrl);
     const verifiedDuration = usage.durationSeconds;
-    await chargeAudioUsage(user.id, `audio:${audioUrl}`, usage.spokenSeconds);
+    // Charge the full duration sent to the transcription model, not just
+    // the spoken portion - silence in the recording still costs the AI
+    // call its full length today, so quota should reflect that.
+    await chargeAudioUsage(user.id, `audio:${audioUrl}`, usage.durationSeconds);
     const meeting = await prisma.meeting.create({
     data: {
       title,

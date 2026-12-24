@@ -20,6 +20,7 @@ import { checkOpenRouterKeyStatus } from "@/lib/ai/openrouter";
 import { publicAiTranscriptionError } from "@/lib/api-error-messages";
 import { rateLimitResponse } from "@/lib/rate-limit";
 import { recogniseVoiceFromRecording, rememberedVoices } from "@/lib/voice/memory";
+import { chargeAudioUsage } from "@/lib/usage-quota";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -74,6 +75,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     if (!meeting.audioUrl && !meeting.transcriptSegments.length) {
       return NextResponse.json({ error: "No audio file found for this meeting." }, { status: 400 });
+    }
+
+    // The very first transcription of newly uploaded/recorded audio is
+    // already paid for by the upload charge (sourceKey "audio:...") - only
+    // a deliberate RE-transcribe of audio that already has a transcript
+    // spends quota again. Keying on the meeting's own audioUrl (not a
+    // per-click id) makes every retry of the same unchanged recording -
+    // whether that's this click's internal retry loop or clicking
+    // Re-transcribe again later on the same audio - an idempotent no-op
+    // instead of a second charge; charging up front (before the actual AI
+    // call) also means an account out of quota is blocked before spending
+    // the OpenRouter request at all, not after.
+    if (hasUsableTranscript(meeting.transcript ?? "") && meeting.audioUrl && meeting.duration > 0) {
+      await chargeAudioUsage(user.id, `retranscribe:${id}:${meeting.audioUrl}`, meeting.duration);
     }
     const participantAudioSegments = meeting.transcriptSegments.filter((segment) => segment.audioUrl);
     // Segment names come from call participants. Uploaded recordings have no

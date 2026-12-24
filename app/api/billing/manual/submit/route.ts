@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   if (pending) return NextResponse.json({ error: "Your payment is already waiting for review." }, { status: 409 });
 
   const payment = await prisma.manualPayment.create({
-    data: { userId: user.id, plan: body.plan, transactionRef: `request-${randomUUID()}` },
+    data: { userId: user.id, plan: body.plan, videoAddon: body.videoAddon === true, transactionRef: `request-${randomUUID()}` },
     select: { id: true }
   });
   return NextResponse.json({ ok: true, requestId: payment.id }, { status: 201 });

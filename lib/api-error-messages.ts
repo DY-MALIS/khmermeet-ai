@@ -1,6 +1,11 @@
 import { OpenRouterApiError } from "@/lib/ai/openrouter";
+import { UsageLimitError, VideoAddonRequiredError } from "@/lib/usage-quota";
 
 export function publicAiTranscriptionError(error: unknown) {
+  if (error instanceof UsageLimitError || error instanceof VideoAddonRequiredError) {
+    return { message: error.message, status: 402 };
+  }
+
   if (error instanceof OpenRouterApiError) {
     const detail = error.safeDetail.toLowerCase();
 

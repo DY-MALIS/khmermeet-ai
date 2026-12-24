@@ -47,6 +47,7 @@ export default async function SettingsPage() {
         plan: quota.plan,
         planId: quota.planId,
         billingMethod: quota.billingMethod,
+        videoAddon: quota.videoAddon,
         usedSeconds: quota.usedSeconds,
         limitSeconds: quota.limitSeconds,
         remainingSeconds: quota.remainingSeconds,

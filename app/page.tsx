@@ -20,7 +20,7 @@ import { LanguageSwitcher } from "@/components/language-switcher";
 import { getOptionalUser } from "@/lib/session";
 import { getServerUiText } from "@/lib/server-ui-text";
 import { SUPPORT_TELEGRAM_URL } from "@/lib/support-contact";
-import { BILLING_PLANS, FREE_SECONDS } from "@/lib/billing-plans";
+import { BILLING_PLANS, FREE_SECONDS, VIDEO_ADDON_MAX_PARTICIPANTS, VIDEO_ADDON_MONTHLY_CENTS, VIDEO_ADDON_SECONDS_CAP } from "@/lib/billing-plans";
 import { includedPlanFeatures } from "@/lib/plan-features";
 
 export default async function HomePage() {
@@ -234,7 +234,7 @@ export default async function HomePage() {
             <p className="text-sm font-bold text-[#0b9872]">{t("គម្រោង និងតម្លៃ", "SIMPLE PRICING")}</p>
             <h2 className="mt-3 text-3xl font-black text-[#103d34] sm:text-4xl">{t("ចាប់ផ្ដើមដោយឥតគិតថ្លៃ", "Start free. Grow with your team.")}</h2>
             <p className="mt-4 text-sm leading-7 text-[#60776e]">
-              {t("គ្រប់គម្រោងអាចប្រើមុខងារខាងក្រោមដូចគ្នា។ កូតា Upload និងប្រជុំអនឡាញខុសគ្នាតាមគម្រោង។", "Every plan includes the features listed below. Upload and online meeting allowances vary by plan.")}
+              {t("គ្រប់គម្រោងអាចប្រើមុខងារខាងក្រោមដូចគ្នា។ ម៉ោងប្រើប្រាស់ (ថតសំឡេង + Upload + ប្រជុំអនឡាញ) ខុសគ្នាតាមគម្រោង។", "Every plan includes the features listed below. Usage hours (recording + upload + online meetings) vary by plan.")}
             </p>
           </div>
           <div className="mt-11 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -243,8 +243,8 @@ export default async function HomePage() {
               <span className="mt-5 block text-lg font-bold">Free</span>
               <span className="mt-2 block text-4xl font-black">$0<span className="ml-1 text-sm font-normal text-[#60776e]">{t("/ខែ", "/month")}</span></span>
               <div className="my-5 h-px bg-[#cde5d7]" />
-              <span className="block text-sm leading-7">{t("Upload សំឡេង/វីដេអូ", "Audio/video upload")}: <strong>{FREE_SECONDS / 60} {t("នាទីឯកសារ", "file minutes")}</strong></span>
-              <span className="block text-sm leading-7">{t("ប្រជុំអនឡាញ", "Online meetings")}: <strong>{FREE_SECONDS / 60} {t("នាទីប្រជុំ", "meeting minutes")}</strong></span>
+              <span className="block text-sm leading-7">{t("ថតសំឡេង + Upload", "Recording + upload")}: <strong>{FREE_SECONDS / 60} {t("នាទី/ខែ", "minutes/month")}</strong></span>
+              <span className="block text-sm leading-7 text-[#60776e]">{t("គ្មានប្រជុំវីដេអូ", "No video meetings")}</span>
               <Link href={primaryHref} className="mt-6 inline-flex rounded-xl bg-[#087862] px-5 py-3 text-sm font-bold text-white">{t("ចាប់ផ្តើមឥតគិតថ្លៃ", "Start free")}</Link>
             </div>
             {paidPlans.map((plan) => (
@@ -252,8 +252,8 @@ export default async function HomePage() {
                 <span className="mt-9 block text-lg font-bold xl:mt-10">{plan.name}</span>
                 <span className="mt-2 block text-4xl font-black">${plan.monthlyCents / 100}<span className="ml-1 text-sm font-normal text-[#60776e]">{t("/ខែ", "/month")}</span></span>
                 <div className="my-5 h-px bg-[#e3ede7]" />
-                <span className="block text-sm leading-7">{t("Upload សំឡេង/វីដេអូ", "Audio/video upload")}: <strong>{plan.uploadSeconds / 3600} {t("ម៉ោងឯកសារ", "file hours")}</strong></span>
-                <span className="block text-sm leading-7">{t("ប្រជុំអនឡាញ", "Online meetings")}: <strong>{plan.liveSeconds / 3600} {t("ម៉ោងប្រជុំ", "meeting hours")}</strong></span>
+                <span className="block text-sm leading-7">{t("ថតសំឡេង + Upload + វីដេអូ", "Recording + upload + video")}: <strong>{plan.totalSeconds / 3600} {t("ម៉ោង/ខែ", "hours/month")}</strong></span>
+                <span className="block text-sm leading-7 text-[#60776e]">+ {t("វីដេអូបន្ថែម", "video add-on")} ${VIDEO_ADDON_MONTHLY_CENTS / 100}{t("/ខែ", "/mo")}: {t("អតិបរមា", "up to")} {VIDEO_ADDON_SECONDS_CAP / 3600}{t("ម៉ោង, ", "h, ")}{VIDEO_ADDON_MAX_PARTICIPANTS} {t("នាក់", "people")}</span>
                 <Link href={user ? `/billing?plan=${plan.id}` : `/login?from=${encodeURIComponent(`/billing?plan=${plan.id}`)}`} className="mt-6 inline-flex rounded-xl bg-[#087862] px-5 py-3 text-sm font-bold text-white">{t("ជ្រើសគម្រោង", "Choose plan")}</Link>
               </div>
             ))}
@@ -261,7 +261,7 @@ export default async function HomePage() {
           <div className="mt-8 rounded-2xl border border-[#deebe3] bg-white p-6">
             <h3 className="font-bold text-[#087862]">{t("មុខងារដែលមានក្នុងគ្រប់គម្រោង", "Included with every plan")}</h3>
             <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{planFeatures.map((feature) => <li key={feature} className="flex items-start gap-2 text-sm leading-6"><CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-[#087862]" />{feature}</li>)}</ul>
-            <p className="mt-5 text-sm leading-6 text-[#60776e]">{t("ម៉ោង Upload គិតតាមរយៈពេលសរុបនៃឯកសារសំឡេង ឬវីដេអូ រួមទាំងពេលស្ងាត់។ ម៉ោងប្រជុំអនឡាញគិតតាមរយៈពេលប្រជុំ។ គម្រោងបង់ប្រាក់អាចបង់តាម KHQR ហើយត្រូវផ្ទៀងផ្ទាត់មុនបើកប្រើ។", "Upload hours count the full duration of an audio or video file, including silence. Online meeting hours count meeting time. Paid plans support KHQR with manual verification before activation.")}</p>
+            <p className="mt-5 text-sm leading-6 text-[#60776e]">{t("ម៉ោងគិតតាមរយៈពេលសំឡេងដែលផ្ញើទៅ AI ពិតប្រាកដ (ថត, Upload ឬប្រជុំ)។ ប្រជុំវីដេអូត្រូវការគម្រោងបង់ប្រាក់ និងអាចបន្ថែមវីដេអូបន្ថែម ($5/ខែ) ដើម្បីប្រើបាន។ គម្រោងបង់ប្រាក់អាចបង់តាម KHQR ហើយត្រូវផ្ទៀងផ្ទាត់មុនបើកប្រើ។", "Hours are counted from the actual audio duration sent to AI (recording, upload, or meeting). Video meetings require a paid plan, and the video add-on ($5/month) to use. Paid plans support KHQR with manual verification before activation.")}</p>
             <p className="mt-2 text-sm"><Link className="text-[#087862] underline" href="/terms">{t("លក្ខខណ្ឌបង់ប្រាក់ និងសំណើសងប្រាក់", "Payment and refund terms")}</Link></p>
           </div>
           <div className="mt-10 text-center">

@@ -3,7 +3,7 @@ import { publicAiTranscriptionError } from "@/lib/api-error-messages";
 import { normalizeTranscriptionLanguageMode, transcribeAudio } from "@/lib/storage";
 import { requireUser } from "@/lib/session";
 import { rateLimitResponse } from "@/lib/rate-limit";
-import { requireAudioAllowance, UsageLimitError } from "@/lib/usage-quota";
+import { requireAudioAllowance, UsageLimitError, VideoAddonRequiredError } from "@/lib/usage-quota";
 
 export const maxDuration = 60;
 
@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Could not check audio allowance." },
-      { status: error instanceof UsageLimitError ? 402 : 400 }
+      { status: error instanceof UsageLimitError || error instanceof VideoAddonRequiredError ? 402 : 400 }
     );
   }
 

@@ -49,7 +49,10 @@ export async function POST(request: Request) {
       : null;
     const isLiveKit = liveSession?.userId === user.id && liveSession.kind === "live" && liveSession.seconds > 0 &&
       verifiedDuration <= liveSession.seconds + 60 && Date.now() - liveSession.createdAt.getTime() < 12 * 3600 * 1000;
-    if (usage && !isLiveKit) await chargeAudioUsage(user.id, `audio:${audioUrl}`, usage.spokenSeconds);
+    // Charge the full duration sent to the transcription model, not just
+    // the spoken portion - silence in the recording still costs the AI
+    // call its full length today, so quota should reflect that.
+    if (usage && !isLiveKit) await chargeAudioUsage(user.id, `audio:${audioUrl}`, usage.durationSeconds);
     const meeting = await prisma.meeting.create({
       data: {
         title,

@@ -9,6 +9,7 @@ type Quota = {
   plan: "free" | "pro" | "unlimited";
   planId: PaidPlan | "free" | "unlimited";
   billingMethod: "card" | "qr" | null;
+  videoAddon: boolean;
   usedSeconds: number;
   limitSeconds: number | null;
   remainingSeconds: number | null;
@@ -68,19 +69,23 @@ export function BillingPanel({ quota, isAdmin, unlimitedUsers }: { quota: Quota;
       <div>
         <h2 className="text-lg font-bold">គម្រោងប្រើប្រាស់</h2>
         <p className="mt-1 text-sm text-slate-600">
-          {quota.planId === "unlimited" ? "ប្រើប្រាស់មិនកំណត់" : quota.planId === "free" ? "Free · 20 នាទី/ខែ" : `${BILLING_PLANS[quota.planId].name} · $${BILLING_PLANS[quota.planId].monthlyCents / 100}/ខែ`}
+          {quota.planId === "unlimited" ? "ប្រើប្រាស់មិនកំណត់" : quota.planId === "free" ? "Free · 20 នាទី/ខែ" : `${BILLING_PLANS[quota.planId].name} · $${BILLING_PLANS[quota.planId].monthlyCents / 100}/ខែ${quota.videoAddon ? " + វីដេអូបន្ថែម" : ""}`}
         </p>
       </div>
       <div className="rounded-lg bg-slate-50 p-4 text-sm">
-        <p>Upload: បានប្រើ {Math.ceil(quota.usedSeconds / 60)} នាទី{quota.limitSeconds !== null ? ` ក្នុង ${quota.limitSeconds / 60} នាទី` : ""}</p>
-        {quota.remainingSeconds !== null && <p>Upload នៅសល់ {Math.floor(quota.remainingSeconds / 60)} នាទី</p>}
-        <p>LiveKit: បានប្រើ {Math.ceil(quota.liveUsedSeconds / 60)} នាទី{quota.liveLimitSeconds !== null ? ` ក្នុង ${quota.liveLimitSeconds / 60} នាទី` : ""}</p>
-        {quota.liveRemainingSeconds !== null && <p>LiveKit នៅសល់ {Math.floor(quota.liveRemainingSeconds / 60)} នាទី</p>}
+        <p>ម៉ោងប្រើប្រាស់រួម៖ បានប្រើ {Math.ceil(quota.usedSeconds / 60)} នាទី{quota.limitSeconds !== null ? ` ក្នុង ${quota.limitSeconds / 60} នាទី` : ""}</p>
+        {quota.remainingSeconds !== null && <p>នៅសល់ {Math.floor(quota.remainingSeconds / 60)} នាទី</p>}
+        {quota.videoAddon && (
+          <>
+            <p className="mt-2">ក្នុងនោះ · ប្រជុំវីដេអូ៖ បានប្រើ {Math.ceil(quota.liveUsedSeconds / 60)} នាទី{quota.liveLimitSeconds !== null ? ` ក្នុង ${quota.liveLimitSeconds / 60} នាទី` : ""}</p>
+            {quota.liveRemainingSeconds !== null && <p>វីដេអូនៅសល់ {Math.floor(quota.liveRemainingSeconds / 60)} នាទី</p>}
+          </>
+        )}
         <p className="mt-1 text-slate-500">កំណត់ឡើងវិញ៖ {new Date(quota.periodEnd).toLocaleDateString("km-KH")}</p>
       </div>
       {quota.plan === "free" && (
-        <Link href="/dashboard" className="inline-block rounded-lg bg-leaf px-5 py-3 font-semibold text-white">
-          មើលគម្រោង $15 / $25 / $35 នៅ Dashboard
+        <Link href="/billing" className="inline-block rounded-lg bg-leaf px-5 py-3 font-semibold text-white">
+          មើលគម្រោង Starter / Plus / Premium នៅ Billing
         </Link>
       )}
       {quota.plan === "pro" && quota.billingMethod === "card" && (

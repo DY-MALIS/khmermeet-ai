@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { refreshStripeSubscription } from "@/lib/billing";
-import { BILLING_PLANS, FREE_SECONDS, paidPlan } from "@/lib/billing-plans";
+import { BILLING_PLANS, FREE_SECONDS, VIDEO_ADDON_SECONDS_CAP, paidPlan } from "@/lib/billing-plans";
 
 export type UsageKind = "upload" | "live";
 
@@ -18,6 +18,7 @@ type Account = {
     manualPlan: string;
     manualPeriodStart: Date | null;
     manualPeriodEnd: Date | null;
+    videoAddon: boolean;
   } | null;
 };
 
@@ -28,6 +29,18 @@ export class UsageLimitError extends Error {
   }
 }
 
+export class VideoAddonRequiredError extends Error {
+  constructor() {
+    super("Online video meetings need the video meetings add-on on a paid plan.");
+    this.name = "VideoAddonRequiredError";
+  }
+}
+
+// A paid plan now has one combined allowance (recording + upload + video)
+// instead of separate upload/live pools. The video add-on does not add
+// seconds on top of that total - it only unlocks spending up to
+// VIDEO_ADDON_SECONDS_CAP of the existing total on video specifically, and
+// only while billing.videoAddon is true for the account's current period.
 export function planFor(account: Account, now: Date) {
   const billing = account.billing;
   const freeUploadSeconds = account.email.trim().toLowerCase() === "vibol012@gmail.com" ? 60 * 60 : FREE_SECONDS;
@@ -38,14 +51,16 @@ export function planFor(account: Account, now: Date) {
     billing?.manualPaymentId && billing.manualPeriodStart && billing.manualPeriodEnd &&
     billing.manualPeriodStart.getTime() <= now.getTime() && billing.manualPeriodEnd.getTime() > now.getTime()
   );
+  const videoAddon = Boolean(billing?.videoAddon) && (paid || manuallyPaid);
   return paid
     ? {
         name: "pro" as const,
         planId: paidPlan(billing!.stripePlan),
         periodKey: `pro:${billing!.stripeSubscriptionId}:${billing!.stripePeriodStart!.toISOString()}`,
         periodEnd: billing!.stripePeriodEnd!,
-        limitSeconds: BILLING_PLANS[paidPlan(billing!.stripePlan)].uploadSeconds,
-        liveLimitSeconds: BILLING_PLANS[paidPlan(billing!.stripePlan)].liveSeconds
+        limitSeconds: BILLING_PLANS[paidPlan(billing!.stripePlan)].totalSeconds,
+        videoAddon,
+        videoCapSeconds: videoAddon ? VIDEO_ADDON_SECONDS_CAP : 0
       }
     : manuallyPaid
       ? {
@@ -53,8 +68,9 @@ export function planFor(account: Account, now: Date) {
           planId: paidPlan(billing!.manualPlan),
           periodKey: `manual:${billing!.manualPaymentId}:${billing!.manualPeriodStart!.toISOString()}`,
           periodEnd: billing!.manualPeriodEnd!,
-          limitSeconds: BILLING_PLANS[paidPlan(billing!.manualPlan)].uploadSeconds,
-          liveLimitSeconds: BILLING_PLANS[paidPlan(billing!.manualPlan)].liveSeconds
+          limitSeconds: BILLING_PLANS[paidPlan(billing!.manualPlan)].totalSeconds,
+          videoAddon,
+          videoCapSeconds: videoAddon ? VIDEO_ADDON_SECONDS_CAP : 0
         }
       : {
         name: "free" as const,
@@ -62,7 +78,8 @@ export function planFor(account: Account, now: Date) {
         periodKey: `free:${now.toISOString().slice(0, 7)}`,
         periodEnd: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)),
         limitSeconds: freeUploadSeconds,
-        liveLimitSeconds: FREE_SECONDS
+        videoAddon: false,
+        videoCapSeconds: 0
       };
 }
 
@@ -70,9 +87,9 @@ export async function getUsageQuota(userId: string) {
   await refreshStripeSubscription(userId);
   const account = await prisma.user.findUniqueOrThrow({ where: { id: userId }, include: { billing: true } });
   const plan = planFor(account, new Date());
-  const [usage, liveUsage, latestManualPayment] = await Promise.all([
+  const [combinedUsage, liveUsage, latestManualPayment] = await Promise.all([
     prisma.usageCharge.aggregate({
-      where: { userId, periodKey: plan.periodKey, kind: "upload" },
+      where: { userId, periodKey: plan.periodKey },
       _sum: { seconds: true }
     }),
     prisma.usageCharge.aggregate({
@@ -85,18 +102,25 @@ export async function getUsageQuota(userId: string) {
       select: { status: true, createdAt: true }
     })
   ]);
-  const usedSeconds = usage._sum.seconds ?? 0;
+  const usedSeconds = combinedUsage._sum.seconds ?? 0;
   const liveUsedSeconds = liveUsage._sum.seconds ?? 0;
+  const unlimited = Boolean(account.billing?.unlimitedAccess);
+  const combinedRemaining = Math.max(0, plan.limitSeconds - usedSeconds);
+  const liveCapRemaining = Math.max(0, plan.videoCapSeconds - liveUsedSeconds);
   return {
-    plan: account.billing?.unlimitedAccess ? "unlimited" as const : plan.name,
-    planId: account.billing?.unlimitedAccess ? "unlimited" as const : plan.planId,
+    plan: unlimited ? "unlimited" as const : plan.name,
+    planId: unlimited ? "unlimited" as const : plan.planId,
     billingMethod: plan.name === "pro" ? plan.periodKey.startsWith("pro:") ? "card" as const : "qr" as const : null,
+    videoAddon: plan.videoAddon,
     usedSeconds,
-    limitSeconds: account.billing?.unlimitedAccess ? null : plan.limitSeconds,
-    remainingSeconds: account.billing?.unlimitedAccess ? null : Math.max(0, plan.limitSeconds - usedSeconds),
+    limitSeconds: unlimited ? null : plan.limitSeconds,
+    remainingSeconds: unlimited ? null : combinedRemaining,
     liveUsedSeconds,
-    liveLimitSeconds: account.billing?.unlimitedAccess ? null : plan.liveLimitSeconds,
-    liveRemainingSeconds: account.billing?.unlimitedAccess ? null : Math.max(0, plan.liveLimitSeconds - liveUsedSeconds),
+    // The video allowance can never exceed either its own cap or whatever
+    // is left of the combined pool - spending it is still spending the
+    // one shared total.
+    liveLimitSeconds: unlimited ? null : plan.videoCapSeconds,
+    liveRemainingSeconds: unlimited ? null : Math.min(liveCapRemaining, combinedRemaining),
     periodEnd: plan.periodEnd,
     manualPaymentStatus: latestManualPayment?.status ?? null,
     manualPaymentCreatedAt: latestManualPayment?.createdAt ?? null,
@@ -114,6 +138,9 @@ export async function chargeAudioUsage(userId: string, sourceKey: string, second
     await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
     const account = await tx.user.findUniqueOrThrow({ where: { id: userId }, include: { billing: true } });
     const plan = planFor(account, new Date());
+    if (kind === "live" && !plan.videoAddon && !account.billing?.unlimitedAccess) {
+      throw new VideoAddonRequiredError();
+    }
     const existing = await tx.usageCharge.findUnique({ where: { sourceKey } });
     if (existing && existing.userId !== userId) {
       throw new Error("Audio usage belongs to another account.");
@@ -125,12 +152,20 @@ export async function chargeAudioUsage(userId: string, sourceKey: string, second
     let allowedSeconds = seconds;
     let atLimit = false;
     if (!account.billing?.unlimitedAccess) {
-      const total = await tx.usageCharge.aggregate({
-        where: { userId, periodKey: plan.periodKey, kind },
+      const combinedTotal = await tx.usageCharge.aggregate({
+        where: { userId, periodKey: plan.periodKey },
         _sum: { seconds: true }
       });
-      const limit = kind === "live" ? plan.liveLimitSeconds : plan.limitSeconds;
-      const available = Math.max(0, limit - (total._sum.seconds ?? 0));
+      const combinedAvailable = Math.max(0, plan.limitSeconds - (combinedTotal._sum.seconds ?? 0));
+      let available = combinedAvailable;
+      if (kind === "live") {
+        const liveTotal = await tx.usageCharge.aggregate({
+          where: { userId, periodKey: plan.periodKey, kind: "live" },
+          _sum: { seconds: true }
+        });
+        const liveCapAvailable = Math.max(0, plan.videoCapSeconds - (liveTotal._sum.seconds ?? 0));
+        available = Math.min(combinedAvailable, liveCapAvailable);
+      }
       if (additionalSeconds > available) {
         if (kind === "upload") throw new UsageLimitError();
         allowedSeconds = (existing?.seconds ?? 0) + available;
@@ -149,8 +184,8 @@ export async function chargeAudioUsage(userId: string, sourceKey: string, second
 
 export async function requireAudioAllowance(userId: string, kind: UsageKind = "upload") {
   const quota = await getUsageQuota(userId);
+  if (kind === "live" && quota.plan !== "unlimited" && !quota.videoAddon) throw new VideoAddonRequiredError();
   const remaining = kind === "live" ? quota.liveRemainingSeconds : quota.remainingSeconds;
   if (remaining !== null && remaining <= 0) throw new UsageLimitError();
   return quota;
 }
-

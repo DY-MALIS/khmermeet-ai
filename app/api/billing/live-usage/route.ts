@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
-import { chargeAudioUsage, UsageLimitError } from "@/lib/usage-quota";
+import { chargeAudioUsage, UsageLimitError, VideoAddonRequiredError } from "@/lib/usage-quota";
 
 export async function POST(request: Request) {
   try {
@@ -16,6 +16,6 @@ export async function POST(request: Request) {
     await chargeAudioUsage(user.id, sourceKey, seconds, "live", false);
     return NextResponse.json({ usedSeconds: seconds });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Could not record meeting time." }, { status: error instanceof UsageLimitError ? 402 : 500 });
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Could not record meeting time." }, { status: error instanceof UsageLimitError || error instanceof VideoAddonRequiredError ? 402 : 500 });
   }
 }

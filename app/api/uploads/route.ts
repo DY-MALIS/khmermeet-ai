@@ -48,7 +48,10 @@ export async function POST(request: Request) {
   try {
     const bytes = Buffer.from(await file.arrayBuffer());
     const usage = await measureMediaUsageSeconds(bytes, file.name.split(".").pop() || "webm");
-    await chargeAudioUsage(user.id, `audio:${audioUrl}`, usage.spokenSeconds);
+    // Charge the full duration sent to the transcription model, not just
+    // the spoken portion - silence in the recording still costs the AI
+    // call its full length today, so quota should reflect that.
+    await chargeAudioUsage(user.id, `audio:${audioUrl}`, usage.durationSeconds);
   } catch (error) {
     await deleteStoredAudio(audioUrl).catch(() => undefined);
     return NextResponse.json(

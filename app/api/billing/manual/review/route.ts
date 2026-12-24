@@ -19,13 +19,13 @@ export async function GET() {
     prisma.manualPayment.findMany({
       where: { status: "pending" },
       orderBy: { createdAt: "asc" },
-      select: { id: true, plan: true, createdAt: true, user: { select: { name: true, email: true } } }
+      select: { id: true, plan: true, videoAddon: true, createdAt: true, user: { select: { name: true, email: true } } }
     }),
     prisma.manualPayment.findMany({
       where: { status: "approved" },
       orderBy: { reviewedAt: "desc" },
       take: 30,
-      select: { id: true, plan: true, reviewedAt: true, user: { select: { name: true, email: true } } }
+      select: { id: true, plan: true, videoAddon: true, reviewedAt: true, user: { select: { name: true, email: true } } }
     })
   ]);
   return NextResponse.json({ payments, approved });
@@ -63,8 +63,8 @@ export async function POST(request: Request) {
       end.setUTCMonth(end.getUTCMonth() + 1);
       await tx.billingAccount.upsert({
         where: { userId: payment.userId },
-        create: { userId: payment.userId, manualPaymentId: payment.id, manualPlan: plan, manualPeriodStart: now, manualPeriodEnd: end },
-        update: { manualPaymentId: payment.id, manualPlan: plan, manualPeriodStart: now, manualPeriodEnd: end }
+        create: { userId: payment.userId, manualPaymentId: payment.id, manualPlan: plan, manualPeriodStart: now, manualPeriodEnd: end, videoAddon: payment.videoAddon },
+        update: { manualPaymentId: payment.id, manualPlan: plan, manualPeriodStart: now, manualPeriodEnd: end, videoAddon: payment.videoAddon }
       });
       await tx.manualPayment.update({ where: { id: payment.id }, data: { plan } });
     }

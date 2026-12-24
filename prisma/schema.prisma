@@ -169,6 +169,8 @@ model BillingAccount {
   manualPeriodStart     DateTime?
   manualPeriodEnd       DateTime?
   stripeSyncedAt        DateTime?
+  videoAddon            Boolean  @default(false)
+  stripeVideoAddonItemId String?
 }
 
 model BillingSettings {
@@ -186,6 +188,7 @@ model ManualPayment {
   user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   transactionRef  String   @unique
   plan            String   @default("starter")
+  videoAddon      Boolean  @default(false)
   receipt         Bytes?
   receiptMimeType String?
   status          String   @default("pending")

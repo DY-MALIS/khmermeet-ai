@@ -3,7 +3,9 @@ import { AccessToken } from "livekit-server-sdk";
 import { getOptionalUser } from "@/lib/session";
 import { cleanRoomName, createInviteToken, verifyInviteToken } from "@/lib/livekit-invite";
 import { MAX_MEETING_DURATION_SECONDS } from "@/lib/meeting-duration";
-import { chargeAudioUsage, requireAudioAllowance, UsageLimitError } from "@/lib/usage-quota";
+import { chargeAudioUsage, requireAudioAllowance, UsageLimitError, VideoAddonRequiredError } from "@/lib/usage-quota";
+import { countLiveKitParticipants } from "@/lib/livekit-egress";
+import { VIDEO_ADDON_MAX_PARTICIPANTS } from "@/lib/billing-plans";
 
 export const dynamic = "force-dynamic";
 
@@ -45,7 +47,18 @@ export async function POST(request: Request) {
     // LiveKit infrastructure cost for those participants.
     let usageSessionId: string | null = null;
     if (user) {
-      await requireAudioAllowance(user.id, "live");
+      const quota = await requireAudioAllowance(user.id, "live");
+      // The video add-on caps a room at 5 people; Unlimited accounts are
+      // exempt from every cap, same as their other quota checks.
+      if (quota.plan !== "unlimited") {
+        const participantCount = await countLiveKitParticipants(room);
+        if (participantCount >= VIDEO_ADDON_MAX_PARTICIPANTS) {
+          return NextResponse.json(
+            { error: `This video meeting already has the video add-on's maximum of ${VIDEO_ADDON_MAX_PARTICIPANTS} participants.` },
+            { status: 403 }
+          );
+        }
+      }
       usageSessionId = crypto.randomUUID();
       await chargeAudioUsage(user.id, `live-session:${usageSessionId}`, 0, "live");
     }
@@ -84,7 +97,7 @@ export async function POST(request: Request) {
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Could not create LiveKit token." },
-      { status: error instanceof UsageLimitError ? 402 : 500 }
+      { status: error instanceof UsageLimitError || error instanceof VideoAddonRequiredError ? 402 : 500 }
     );
   }
 }

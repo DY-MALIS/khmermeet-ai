@@ -1,6 +1,6 @@
 import Stripe from "stripe";
 import { prisma } from "@/lib/prisma";
-import { paidPlan } from "@/lib/billing-plans";
+import { VIDEO_ADDON_MONTHLY_CENTS, paidPlan } from "@/lib/billing-plans";
 
 export { FREE_SECONDS } from "@/lib/billing-plans";
 
@@ -47,6 +47,13 @@ export async function syncStripeSubscription(subscription: Stripe.Subscription, 
 
   const period = subscriptionPeriod(subscription);
   const stripePlan = paidPlan(subscription.metadata.plan);
+  // Read the add-on off the subscription's actual line items, not the
+  // metadata set at checkout time - that way a later change made directly
+  // in the Stripe dashboard (adding/removing the add-on item) is reflected
+  // on the next sync too, not just what checkout originally requested.
+  const videoAddonItem = subscription.items.data.find(
+    (item) => item.price.unit_amount === VIDEO_ADDON_MONTHLY_CENTS && item.price.recurring?.interval === "month"
+  );
   await prisma.$transaction([
     prisma.billingAccount.upsert({
       where: { userId: account.id },
@@ -58,7 +65,9 @@ export async function syncStripeSubscription(subscription: Stripe.Subscription, 
         stripePlan,
         stripePeriodStart: period.start,
         stripePeriodEnd: period.end,
-        stripeSyncedAt: new Date()
+        stripeSyncedAt: new Date(),
+        videoAddon: Boolean(videoAddonItem),
+        stripeVideoAddonItemId: videoAddonItem?.id ?? null
       },
       update: {
         stripeCustomerId: customerId,
@@ -67,7 +76,9 @@ export async function syncStripeSubscription(subscription: Stripe.Subscription, 
         stripePlan,
         stripePeriodStart: period.start,
         stripePeriodEnd: period.end,
-        stripeSyncedAt: new Date()
+        stripeSyncedAt: new Date(),
+        videoAddon: Boolean(videoAddonItem),
+        stripeVideoAddonItemId: videoAddonItem?.id ?? null
       }
     }),
     prisma.user.update({

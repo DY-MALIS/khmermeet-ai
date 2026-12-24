@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/session";
 import { isPlaceholderParticipantName, normalizeTranscriptionLanguageMode } from "@/lib/storage";
 import { listLiveKitParticipantNames } from "@/lib/livekit-egress";
 import { cleanRoomName } from "@/lib/livekit-invite";
-import { requireAudioAllowance, UsageLimitError } from "@/lib/usage-quota";
+import { requireAudioAllowance, UsageLimitError, VideoAddonRequiredError } from "@/lib/usage-quota";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 15;
@@ -51,7 +51,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ meetingId: meeting.id, remainingSeconds: quota.liveRemainingSeconds });
   } catch (error) {
-    if (error instanceof UsageLimitError) return NextResponse.json({ error: error.message }, { status: 402 });
+    if (error instanceof UsageLimitError || error instanceof VideoAddonRequiredError) return NextResponse.json({ error: error.message }, { status: 402 });
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Could not start a live recording." },
       { status: 500 }

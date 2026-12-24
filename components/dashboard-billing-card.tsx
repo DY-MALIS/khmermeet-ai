@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Check } from "lucide-react";
-import { BILLING_PLANS, FREE_SECONDS, type PaidPlan } from "@/lib/billing-plans";
+import { BILLING_PLANS, FREE_SECONDS, VIDEO_ADDON_MAX_PARTICIPANTS, VIDEO_ADDON_MONTHLY_CENTS, VIDEO_ADDON_SECONDS_CAP, type PaidPlan } from "@/lib/billing-plans";
 import { includedPlanFeatures } from "@/lib/plan-features";
 import { SUPPORT_TELEGRAM_URL } from "@/lib/support-contact";
 
@@ -12,6 +12,7 @@ type Quota = {
   plan: "free" | "pro" | "unlimited";
   planId: PaidPlan | "free" | "unlimited";
   billingMethod: "card" | "qr" | null;
+  videoAddon: boolean;
   usedSeconds: number;
   limitSeconds: number | null;
   remainingSeconds: number | null;
@@ -37,24 +38,26 @@ function Meter({ label, used, limit, language }: { label: string; used: number; 
 export function DashboardBillingCard({ quota, language, isAdmin = false, initialPlan }: { quota: Quota; language: "km" | "en"; isAdmin?: boolean; initialPlan?: PaidPlan }) {
   const router = useRouter();
   const [selected, setSelected] = useState<PaidPlan>(initialPlan ?? (quota.planId === "plus" || quota.planId === "premium" ? quota.planId : "starter"));
+  const [wantsVideoAddon, setWantsVideoAddon] = useState(quota.videoAddon);
   const [showQr, setShowQr] = useState(false);
   const [busy, setBusy] = useState(false);
   const [busyLabel, setBusyLabel] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
   const t = (km: string, en: string) => language === "km" ? km : en;
-  const amount = BILLING_PLANS[selected].monthlyCents / 100;
+  const amount = BILLING_PLANS[selected].monthlyCents / 100 + (wantsVideoAddon ? VIDEO_ADDON_MONTHLY_CENTS / 100 : 0);
   const currentName = quota.planId === "free" ? "Free" : quota.planId === "unlimited" ? "Unlimited" : BILLING_PLANS[quota.planId].name;
   const pending = submitted || quota.manualPaymentStatus === "pending";
   const adminPreview = isAdmin && quota.plan === "unlimited";
   const canSelectPlan = quota.plan === "free" || adminPreview;
   const features = includedPlanFeatures(language);
+  const showsVideoMeter = quota.plan === "unlimited" || quota.videoAddon;
 
   async function cardPayment(endpoint: "checkout" | "portal") {
     setBusy(true); setError("");
     setBusyLabel(endpoint === "checkout" ? t("កំពុងបើកទំព័រទូទាត់...", "Opening checkout...") : t("កំពុងបើកការគ្រប់គ្រងការបង់ប្រាក់...", "Opening billing portal..."));
     try {
-      const response = await fetch(`/api/billing/${endpoint}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan: selected }) });
+      const response = await fetch(`/api/billing/${endpoint}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan: selected, videoAddon: wantsVideoAddon }) });
       const data = await response.json() as { url?: string; error?: string };
       if (!response.ok || !data.url) throw new Error(data.error || "Could not open billing.");
       window.location.assign(data.url);
@@ -65,7 +68,7 @@ export function DashboardBillingCard({ quota, language, isAdmin = false, initial
     setBusy(true); setError("");
     setBusyLabel(t("កំពុងផ្ញើសំណើសម្រាប់ពិនិត្យ...", "Submitting for review..."));
     try {
-      const response = await fetch("/api/billing/manual/submit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan: selected }) });
+      const response = await fetch("/api/billing/manual/submit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan: selected, videoAddon: wantsVideoAddon }) });
       const data = await response.json() as { error?: string };
       if (!response.ok) throw new Error(data.error || "Could not request review.");
       setSubmitted(true); setShowQr(false); router.refresh();
@@ -75,18 +78,18 @@ export function DashboardBillingCard({ quota, language, isAdmin = false, initial
 
   return <section className="rounded-[1.4rem] border border-[#cfe4da] bg-white p-5 shadow-lg shadow-[#073f39]/8">
     <p className="text-xs font-bold uppercase tracking-wide text-[#087862]">{t("ម៉ោងប្រើប្រាស់ និងតម្លៃ", "Usage and pricing")}</p>
-    <h2 className="mt-1 text-xl font-black text-[#073f39]">{t("គម្រោងបច្ចុប្បន្ន", "Current plan")}: {currentName}</h2>
-    <div className="mt-4 grid gap-4 sm:grid-cols-2">
-      <Meter label={t("Upload · រយៈពេលឯកសារ", "Upload · file duration")} used={quota.usedSeconds} limit={quota.limitSeconds} language={language} />
-      <Meter label={t("LiveKit · ម៉ោងប្រជុំ", "LiveKit · meeting time")} used={quota.liveUsedSeconds} limit={quota.liveLimitSeconds} language={language} />
+    <h2 className="mt-1 text-xl font-black text-[#073f39]">{t("គម្រោងបច្ចុប្បន្ន", "Current plan")}: {currentName}{quota.videoAddon ? ` + ${t("វីដេអូបន្ថែម", "video add-on")}` : ""}</h2>
+    <div className={`mt-4 grid gap-4 ${showsVideoMeter ? "sm:grid-cols-2" : ""}`}>
+      <Meter label={t("ម៉ោងប្រើប្រាស់រួម (ថត + Upload + វីដេអូ)", "Combined hours (recording + upload + video)")} used={quota.usedSeconds} limit={quota.limitSeconds} language={language} />
+      {showsVideoMeter ? <Meter label={t("ក្នុងនោះ · ប្រជុំវីដេអូ", "Of which · video meetings")} used={quota.liveUsedSeconds} limit={quota.liveLimitSeconds} language={language} /> : null}
     </div>
-    <p className="mt-2 text-xs text-slate-500">{t("Upload រាប់រយៈពេលឯកសារទាំងមូល។ ប្រជុំអនឡាញរាប់រយៈពេលប្រជុំ។ កំណត់ឡើងវិញ៖ ", "Upload counts full file duration. Online meetings count meeting time. Resets: ")}{new Date(quota.periodEnd).toLocaleDateString(language === "km" ? "km-KH" : "en-US")}</p>
+    <p className="mt-2 text-xs text-slate-500">{t("ម៉ោងគិតតាមរយៈពេលសំឡេងដែលផ្ញើទៅ AI ពិតប្រាកដ។ ប្រជុំវីដេអូកាត់ពីម៉ោងរួមតែមួយនេះ។ កំណត់ឡើងវិញ៖ ", "Hours count the actual audio duration sent to AI. Video meetings are drawn from this same combined total. Resets: ")}{new Date(quota.periodEnd).toLocaleDateString(language === "km" ? "km-KH" : "en-US")}</p>
     <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <div className={`rounded-xl border p-4 text-left ${quota.planId === "free" ? "border-[#087862] bg-[#eef9f4] ring-2 ring-[#087862]/20" : "border-slate-200"}`}>
         <span className="block font-bold">Free</span>
         <span className="block text-2xl font-black">$0<span className="text-sm font-normal text-slate-500">{t("/ខែ", "/month")}</span></span>
-        <span className="mt-3 block text-sm font-semibold">{t("Upload សំឡេង/វីដេអូ", "Audio/video upload")}: {FREE_SECONDS / 60} {t("នាទីឯកសារ", "file minutes")}</span>
-        <span className="block text-sm font-semibold">{t("ប្រជុំអនឡាញ", "Online meetings")}: {FREE_SECONDS / 60} {t("នាទីប្រជុំ", "meeting minutes")}</span>
+        <span className="mt-3 block text-sm font-semibold">{t("ថត + Upload", "Recording + upload")}: {FREE_SECONDS / 60} {t("នាទី/ខែ", "min/month")}</span>
+        <span className="block text-sm font-semibold text-slate-500">{t("គ្មានប្រជុំវីដេអូ", "No video meetings")}</span>
         <span className="mt-4 block border-t border-[#d5e7e0] pt-3 text-xs font-bold uppercase tracking-wide text-[#087862]">{t("មុខងារដែលទទួលបាន", "Included features")}</span>
         <span className="mt-2 grid gap-2">
           {features.map((feature) => <span key={feature} className="flex items-start gap-2 text-sm leading-5"><Check aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#087862]" />{feature}</span>)}
@@ -98,8 +101,7 @@ export function DashboardBillingCard({ quota, language, isAdmin = false, initial
         return <button key={id} type="button" disabled={!canSelectPlan} onClick={() => setSelected(id)} aria-pressed={canSelectPlan && selected === id} className={`rounded-xl border p-4 text-left disabled:cursor-default ${highlighted ? "border-[#087862] bg-[#eef9f4] ring-2 ring-[#087862]/20" : "border-slate-200 hover:border-[#087862]"}`}>
           <span className="block font-bold">{plan.name}</span>
           <span className="block text-2xl font-black">${plan.monthlyCents / 100}<span className="text-sm font-normal text-slate-500">{t("/ខែ", "/month")}</span></span>
-          <span className="mt-3 block text-sm font-semibold">{t("Upload សំឡេង/វីដេអូ", "Audio/video upload")}: {plan.uploadSeconds / 3600} {t("ម៉ោងឯកសារ", "file hours")}</span>
-          <span className="block text-sm font-semibold">{t("ប្រជុំអនឡាញ", "Online meetings")}: {plan.liveSeconds / 3600} {t("ម៉ោងប្រជុំ", "meeting hours")}</span>
+          <span className="mt-3 block text-sm font-semibold">{t("ថត + Upload + វីដេអូ", "Recording + upload + video")}: {plan.totalSeconds / 3600} {t("ម៉ោង/ខែ", "h/month")}</span>
           <span className="mt-4 block border-t border-[#d5e7e0] pt-3 text-xs font-bold uppercase tracking-wide text-[#087862]">{t("មុខងារដែលទទួលបាន", "Included features")}</span>
           <span className="mt-2 grid gap-2">
             {features.map((feature) => <span key={feature} className="flex items-start gap-2 text-sm leading-5"><Check aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#087862]" />{feature}</span>)}
@@ -107,8 +109,17 @@ export function DashboardBillingCard({ quota, language, isAdmin = false, initial
         </button>;
       })}
     </div>
-    <p className="mt-3 text-xs text-slate-500">{t("គ្រប់គម្រោងមានមុខងារ AI ដូចគ្នា។ តម្លៃខុសគ្នាតាមចំនួនម៉ោង Upload និង LiveKit។", "All plans include the same AI features. Prices differ by upload and LiveKit hours.")}</p>
-    {quota.plan === "pro" && <p className="mt-2 text-sm text-slate-600">{t("ចង់ប្ដូរគម្រោង? សូមទាក់ទងយើងតាម Telegram។", "Want to change plans? Contact us on Telegram.")}</p>}
+    {canSelectPlan ? (
+      <label className="mt-4 flex items-start gap-3 rounded-xl border border-slate-200 p-4 text-sm has-[:checked]:border-[#087862] has-[:checked]:bg-[#eef9f4]">
+        <input type="checkbox" className="mt-0.5 h-4 w-4" checked={wantsVideoAddon} onChange={(event) => setWantsVideoAddon(event.target.checked)} />
+        <span>
+          <span className="block font-bold">{t("បន្ថែមប្រជុំវីដេអូ", "Add video meetings")} (+${VIDEO_ADDON_MONTHLY_CENTS / 100}{t("/ខែ", "/month")})</span>
+          <span className="block text-slate-500">{t(`អតិបរមា ${VIDEO_ADDON_SECONDS_CAP / 3600} ម៉ោង/ខែ និង ${VIDEO_ADDON_MAX_PARTICIPANTS} នាក់។ ម៉ោងនេះកាត់ពីម៉ោងរួមខាងលើ មិនមែនបន្ថែមម៉ោងថ្មីទេ។`, `Up to ${VIDEO_ADDON_SECONDS_CAP / 3600} hours/month and ${VIDEO_ADDON_MAX_PARTICIPANTS} people. These hours are drawn from the combined total above, not added on top of it.`)}</span>
+        </span>
+      </label>
+    ) : null}
+    <p className="mt-3 text-xs text-slate-500">{t("គ្រប់គម្រោងមានមុខងារ AI ដូចគ្នា។ តម្លៃខុសគ្នាតាមចំនួនម៉ោងសរុប។", "All plans include the same AI features. Prices differ by total hours.")}</p>
+    {quota.plan === "pro" && <p className="mt-2 text-sm text-slate-600">{t("ចង់ប្ដូរគម្រោង ឬបន្ថែម/ដកវីដេអូបន្ថែម? សូមទាក់ទងយើងតាម Telegram។", "Want to change plans or add/remove the video add-on? Contact us on Telegram.")}</p>}
     {adminPreview && <p className="mt-3 text-sm text-slate-600">{t("ជ្រើសគម្រោងដើម្បីមើលជម្រើសបង់ប្រាក់។ បើបញ្ចប់ការបង់តាមកាត នឹងមានការគិតប្រាក់ប្រចាំខែ ប៉ុន្តែសិទ្ធិ Unlimited របស់អ្នកនៅដដែល។", "Choose a plan to view payment options. Completing card checkout starts a monthly charge; your Unlimited access stays active.")}</p>}
     {pending && <p className="mt-3 text-sm font-semibold text-amber-700">{t("សំណើបង់តាម QR កំពុងរង់ចាំការផ្ទៀងផ្ទាត់។", "Your QR payment is awaiting review.")}</p>}
     <div className="mt-4 flex flex-wrap gap-2">

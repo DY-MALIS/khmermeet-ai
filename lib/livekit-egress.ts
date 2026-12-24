@@ -69,6 +69,20 @@ export async function listLiveKitParticipantNames(room: string) {
   ].slice(0, 100);
 }
 
+// Raw headcount, not the deduplicated-by-name list above - two guests can
+// share a display name, and the video add-on's 5-person cap is about
+// actual connections, not distinct names.
+export async function countLiveKitParticipants(room: string) {
+  try {
+    return (await roomServiceClient().listParticipants(room)).length;
+  } catch {
+    // A room that does not exist yet (nobody has joined) has zero
+    // participants - the LiveKit API errors on an unknown room rather
+    // than returning an empty list.
+    return 0;
+  }
+}
+
 function egressS3Upload() {
   const accessKey = requiredEnv("LIVEKIT_EGRESS_S3_ACCESS_KEY");
   const secret = requiredEnv("LIVEKIT_EGRESS_S3_SECRET");
