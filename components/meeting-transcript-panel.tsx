@@ -22,6 +22,7 @@ type MeetingTranscriptPanelProps = {
   speakerNames?: string[] | null;
   autoStartTranscription?: boolean;
   remainingUploadSeconds?: number | null;
+  durationSeconds?: number | null;
 };
 
 function downloadTranscriptText(text: string, title: string) {
@@ -57,7 +58,8 @@ export function MeetingTranscriptPanel({
   reviewRanges = [],
   speakerNames,
   autoStartTranscription = false,
-  remainingUploadSeconds = null
+  remainingUploadSeconds = null,
+  durationSeconds = null
 }: MeetingTranscriptPanelProps) {
   const t = useBilingualText();
   const [transcript, setTranscript] = useState(initialTranscript);
@@ -180,6 +182,7 @@ export function MeetingTranscriptPanel({
                 speakerNames={meetingSpeakerNames}
                 autoStart={autoStartTranscription}
                 onTranscribed={handleTranscribed}
+                durationSeconds={durationSeconds}
               />
               {remainingUploadSeconds !== null ? (
                 <p className="text-xs text-slate-500">

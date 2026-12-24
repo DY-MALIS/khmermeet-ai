@@ -176,6 +176,7 @@ export default async function MeetingDetailPage({
           speakerNames={speakerNames}
           autoStartTranscription={query.transcribe === "1" || query.transcribe === "true"}
           remainingUploadSeconds={remainingUploadSeconds}
+          durationSeconds={meeting.duration || null}
         />
 
         <section className="space-y-6">

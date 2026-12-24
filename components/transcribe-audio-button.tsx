@@ -17,6 +17,7 @@ type TranscribeAudioButtonProps = {
   speakerNames?: string[];
   autoStart?: boolean;
   onTranscribed?: (transcript: string) => void;
+  durationSeconds?: number | null;
 };
 
 // Upper bound on how many times the browser will ask the server to continue.
@@ -36,7 +37,8 @@ export function TranscribeAudioButton({
   currentTranscript = "",
   speakerNames = [],
   autoStart = false,
-  onTranscribed
+  onTranscribed,
+  durationSeconds = null
 }: TranscribeAudioButtonProps) {
   const t = useBilingualText();
   const router = useRouter();
@@ -205,11 +207,17 @@ export function TranscribeAudioButton({
   // confirm first so a stray click can't silently throw away a transcript
   // that was already reviewed or edited.
   const willReplaceTranscript = hasTranscript && (!hasUnfinishedTranscription || processingMode === "fresh");
+  // Re-transcribing audio that already has a transcript charges quota again
+  // (see app/api/meetings/[id]/transcribe/route.ts) - unless this exact
+  // recording was already re-transcribed before, in which case it is a
+  // free idempotent retry. Showing the worst case here is honest either
+  // way: it either costs this many minutes, or nothing at all.
+  const retranscribeMinutes = durationSeconds !== null ? Math.ceil(durationSeconds / 60) : null;
   function onTranscribeClick() {
     if (willReplaceTranscript && !window.confirm(
       t(
-        "AI នឹងស្តាប់សំឡេងម្ដងទៀត ហើយជំនួសអត្ថបទបច្ចុប្បន្នទាំងស្រុង។ សកម្មភាពនេះមិនអាចត្រឡប់វិញបានទេ។ បន្តទេ?",
-        "AI will listen to the audio again and replace the current transcript entirely. This cannot be undone. Continue?"
+        `AI នឹងស្តាប់សំឡេងម្ដងទៀត ហើយជំនួសអត្ថបទបច្ចុប្បន្នទាំងស្រុង។ សកម្មភាពនេះមិនអាចត្រឡប់វិញបានទេ។${retranscribeMinutes !== null ? ` នឹងកាត់ប្រហែល ${retranscribeMinutes} នាទីពីកូតារបស់អ្នក (លើកលែងតែធ្លាប់បំលែងសំឡេងនេះរួចហើយ នោះឥតគិតថ្លៃ)។` : ""} បន្តទេ?`,
+        `AI will listen to the audio again and replace the current transcript entirely. This cannot be undone.${retranscribeMinutes !== null ? ` This will deduct about ${retranscribeMinutes} minutes from your quota (free if this exact recording was already re-transcribed before).` : ""} Continue?`
       )
     )) return;
     void transcribe();
