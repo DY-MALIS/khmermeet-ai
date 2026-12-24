@@ -84,12 +84,13 @@ export function SidebarNav() {
           ) : null}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:block lg:space-y-2">
             {group.items.map((item) => {
+              const isMeetingDetail =
+                pathname.startsWith("/meetings/") &&
+                pathname !== "/meetings/new" &&
+                pathname !== "/meetings/call";
               const active =
                 pathname === item.href ||
-                (item.href === "/meetings" &&
-                  pathname.startsWith("/meetings/") &&
-                  pathname !== "/meetings/new" &&
-                  pathname !== "/meetings/call");
+                (item.href === "/transcripts" && isMeetingDetail);
               return (
                 <a
                   key={item.href}
