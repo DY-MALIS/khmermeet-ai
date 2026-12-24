@@ -80,8 +80,8 @@ export default async function HomePage() {
   return (
     <main className="min-h-screen overflow-x-hidden bg-[#f8faf7] text-[#123c35]">
       <header className="border-b border-[#e7eee9] bg-white/95">
-        <div className="flex w-full items-center justify-between gap-4 px-5 py-4 lg:px-[clamp(2rem,5vw,8rem)]">
-          <div className="flex items-center gap-3">
+        <div className="flex w-full flex-wrap items-center justify-between gap-4 px-5 py-4 sm:flex-nowrap lg:px-[clamp(2rem,5vw,8rem)]">
+          <div className="flex w-full items-center gap-3 sm:w-auto">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#076b58] text-white">
               <Video className="h-5 w-5" />
             </span>
@@ -94,7 +94,14 @@ export default async function HomePage() {
             <a href="#how-it-works" className="transition hover:text-[#087862]">{t("របៀបប្រើ", "How it works")}</a>
             <a href="#pricing" className="transition hover:text-[#087862]">{t("តម្លៃ", "Pricing")}</a>
           </nav>
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:gap-3">
+            <details className="relative lg:hidden">
+              <summary className="flex min-h-10 cursor-pointer list-none items-center rounded-xl border border-[#d2e3d9] px-3 text-sm font-bold" aria-label={t("បើកម៉ឺនុយ", "Open menu")}>☰</summary>
+              <nav className="absolute right-0 top-12 z-30 flex min-w-44 flex-col gap-3 rounded-xl border border-[#d2e3d9] bg-white p-4 text-sm font-semibold shadow-xl" aria-label={t("ម៉ឺនុយ", "Menu") }>
+                <a href="#features">{t("មុខងារ", "Features")}</a><a href="#how-it-works">{t("របៀបប្រើ", "How it works")}</a><a href="#pricing">{t("តម្លៃ", "Pricing")}</a>
+                <Link href="/privacy">{t("ឯកជនភាព", "Privacy")}</Link><Link href="/terms">{t("លក្ខខណ្ឌ", "Terms")}</Link>
+              </nav>
+            </details>
             <LanguageSwitcher variant="auth" initialLanguage={language} />
             <Link href={primaryHref} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[#087862] px-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#06624f] sm:px-5">
               <span>{signInLabel}</span>
@@ -227,7 +234,7 @@ export default async function HomePage() {
             <p className="text-sm font-bold text-[#0b9872]">{t("គម្រោង និងតម្លៃ", "SIMPLE PRICING")}</p>
             <h2 className="mt-3 text-3xl font-black text-[#103d34] sm:text-4xl">{t("ចាប់ផ្ដើមដោយឥតគិតថ្លៃ", "Start free. Grow with your team.")}</h2>
             <p className="mt-4 text-sm leading-7 text-[#60776e]">
-              {t("គ្រប់គម្រោងអាចប្រើមុខងារខាងក្រោមដូចគ្នា។ កូតា Upload និង LiveKit ខុសគ្នាតាមគម្រោង។", "Every plan includes the features listed below. Upload and LiveKit allowances vary by plan.")}
+              {t("គ្រប់គម្រោងអាចប្រើមុខងារខាងក្រោមដូចគ្នា។ កូតា Upload និងប្រជុំអនឡាញខុសគ្នាតាមគម្រោង។", "Every plan includes the features listed below. Upload and online meeting allowances vary by plan.")}
             </p>
           </div>
           <div className="mt-11 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -236,26 +243,26 @@ export default async function HomePage() {
               <span className="mt-5 block text-lg font-bold">Free</span>
               <span className="mt-2 block text-4xl font-black">$0<span className="ml-1 text-sm font-normal text-[#60776e]">{t("/ខែ", "/month")}</span></span>
               <div className="my-5 h-px bg-[#cde5d7]" />
-              <span className="block text-sm leading-7">{t("Upload សំឡេង/វីដេអូ", "Audio/video upload")}: <strong>{FREE_SECONDS / 60} {t("នាទីនិយាយ", "spoken minutes")}</strong></span>
-              <span className="block text-sm leading-7">{t("ប្រជុំផ្ទាល់ LiveKit", "LiveKit meetings")}: <strong>{FREE_SECONDS / 60} {t("នាទីប្រជុំ", "meeting minutes")}</strong></span>
-              <p className="mt-5 border-t border-[#cde5d7] pt-4 text-sm font-bold text-[#087862]">{t("មុខងាររួមបញ្ចូល", "Included in this plan")}</p>
-              <ul className="mt-3 space-y-2">
-                {planFeatures.map((feature) => <li key={feature} className="flex items-start gap-2 text-sm leading-6 text-[#36574e]"><CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-[#087862]" />{feature}</li>)}
-              </ul>
+              <span className="block text-sm leading-7">{t("Upload សំឡេង/វីដេអូ", "Audio/video upload")}: <strong>{FREE_SECONDS / 60} {t("នាទីឯកសារ", "file minutes")}</strong></span>
+              <span className="block text-sm leading-7">{t("ប្រជុំអនឡាញ", "Online meetings")}: <strong>{FREE_SECONDS / 60} {t("នាទីប្រជុំ", "meeting minutes")}</strong></span>
+              <Link href={primaryHref} className="mt-6 inline-flex rounded-xl bg-[#087862] px-5 py-3 text-sm font-bold text-white">{t("ចាប់ផ្តើមឥតគិតថ្លៃ", "Start free")}</Link>
             </div>
             {paidPlans.map((plan) => (
               <div key={plan.id} className="rounded-2xl border border-[#deebe3] bg-white p-6 shadow-sm">
                 <span className="mt-9 block text-lg font-bold xl:mt-10">{plan.name}</span>
                 <span className="mt-2 block text-4xl font-black">${plan.monthlyCents / 100}<span className="ml-1 text-sm font-normal text-[#60776e]">{t("/ខែ", "/month")}</span></span>
                 <div className="my-5 h-px bg-[#e3ede7]" />
-                <span className="block text-sm leading-7">{t("Upload សំឡេង/វីដេអូ", "Audio/video upload")}: <strong>{plan.uploadSeconds / 3600} {t("ម៉ោងនិយាយ", "spoken hours")}</strong></span>
-                <span className="block text-sm leading-7">{t("ប្រជុំផ្ទាល់ LiveKit", "LiveKit meetings")}: <strong>{plan.liveSeconds / 3600} {t("ម៉ោងប្រជុំ", "meeting hours")}</strong></span>
-                <p className="mt-5 border-t border-[#e3ede7] pt-4 text-sm font-bold text-[#087862]">{t("មុខងាររួមបញ្ចូល", "Included in this plan")}</p>
-                <ul className="mt-3 space-y-2">
-                  {planFeatures.map((feature) => <li key={feature} className="flex items-start gap-2 text-sm leading-6 text-[#36574e]"><CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-[#087862]" />{feature}</li>)}
-                </ul>
+                <span className="block text-sm leading-7">{t("Upload សំឡេង/វីដេអូ", "Audio/video upload")}: <strong>{plan.uploadSeconds / 3600} {t("ម៉ោងឯកសារ", "file hours")}</strong></span>
+                <span className="block text-sm leading-7">{t("ប្រជុំអនឡាញ", "Online meetings")}: <strong>{plan.liveSeconds / 3600} {t("ម៉ោងប្រជុំ", "meeting hours")}</strong></span>
+                <Link href={user ? `/billing?plan=${plan.id}` : `/login?from=${encodeURIComponent(`/billing?plan=${plan.id}`)}`} className="mt-6 inline-flex rounded-xl bg-[#087862] px-5 py-3 text-sm font-bold text-white">{t("ជ្រើសគម្រោង", "Choose plan")}</Link>
               </div>
             ))}
+          </div>
+          <div className="mt-8 rounded-2xl border border-[#deebe3] bg-white p-6">
+            <h3 className="font-bold text-[#087862]">{t("មុខងារដែលមានក្នុងគ្រប់គម្រោង", "Included with every plan")}</h3>
+            <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{planFeatures.map((feature) => <li key={feature} className="flex items-start gap-2 text-sm leading-6"><CheckCircle2 className="mt-1 h-4 w-4 shrink-0 text-[#087862]" />{feature}</li>)}</ul>
+            <p className="mt-5 text-sm leading-6 text-[#60776e]">{t("ម៉ោង Upload គិតតាមរយៈពេលសរុបនៃឯកសារសំឡេង ឬវីដេអូ រួមទាំងពេលស្ងាត់។ ម៉ោងប្រជុំអនឡាញគិតតាមរយៈពេលប្រជុំ។ គម្រោងបង់ប្រាក់អាចបង់តាម KHQR ហើយត្រូវផ្ទៀងផ្ទាត់មុនបើកប្រើ។", "Upload hours count the full duration of an audio or video file, including silence. Online meeting hours count meeting time. Paid plans support KHQR with manual verification before activation.")}</p>
+            <p className="mt-2 text-sm"><Link className="text-[#087862] underline" href="/terms">{t("លក្ខខណ្ឌបង់ប្រាក់ និងសំណើសងប្រាក់", "Payment and refund terms")}</Link></p>
           </div>
           <div className="mt-10 text-center">
             <Link href={primaryHref} className="inline-flex min-h-14 items-center justify-center gap-3 rounded-xl bg-[#087862] px-7 text-base font-bold text-white shadow-lg shadow-[#087862]/15 transition hover:bg-[#06624f]">
@@ -277,6 +284,7 @@ export default async function HomePage() {
             <MessageCircle className="h-4 w-4" />
             {t("ទំនាក់ទំនងជំនួយ", "Contact support")} · Telegram @malis7171
           </a>
+          <div className="flex flex-wrap justify-center gap-4 text-sm sm:justify-end"><Link href="/privacy" className="underline">{t("គោលការណ៍ឯកជនភាព", "Privacy Policy")}</Link><Link href="/terms" className="underline">{t("លក្ខខណ្ឌប្រើប្រាស់", "Terms of Service")}</Link></div>
         </div>
       </footer>
     </main>

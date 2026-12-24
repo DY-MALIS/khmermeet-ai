@@ -3,12 +3,14 @@ import Link from "next/link";
 import { DashboardBillingCard } from "@/components/dashboard-billing-card";
 import { getServerUiText } from "@/lib/server-ui-text";
 import { getUsageQuota } from "@/lib/usage-quota";
+import { isPaidPlan } from "@/lib/billing-plans";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-export default async function BillingPage() {
+export default async function BillingPage({ searchParams }: { searchParams: Promise<{ plan?: string }> }) {
   const user = await requireUser();
+  const requestedPlan = (await searchParams).plan;
   const [{ language, text }, quota] = await Promise.all([getServerUiText(), getUsageQuota(user.id)]);
   const t = (km: string, en: string) => (language === "km" ? km : en);
 
@@ -27,6 +29,7 @@ export default async function BillingPage() {
         </Link>
       ) : null}
       <DashboardBillingCard
+        initialPlan={isPaidPlan(requestedPlan) ? requestedPlan : undefined}
         quota={{
           ...quota,
           periodEnd: quota.periodEnd.toISOString(),

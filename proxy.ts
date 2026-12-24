@@ -23,6 +23,8 @@ const PUBLIC_APP_ASSETS = new Set([
   "/login-khmermeet-hero.webp",
   "/login-angkor-footer.webp"
 ]);
+const PUBLIC_PAGES = new Set(["/", "/privacy", "/terms", "/robots.txt", "/sitemap.xml"]);
+const PROTECTED_PAGES = ["/dashboard", "/meetings", "/upload", "/transcripts", "/summaries", "/text-to-speech", "/voices", "/studio", "/tasks", "/settings", "/billing", "/ai-workspace"];
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -32,7 +34,7 @@ export async function proxy(request: NextRequest) {
   // The root path is the public marketing homepage (app/page.tsx), which
   // already redirects a signed-in visitor to /dashboard itself - a logged-out
   // visitor must be able to reach it instead of bouncing straight to /login.
-  if (pathname === "/") return NextResponse.next();
+  if (PUBLIC_PAGES.has(pathname)) return NextResponse.next();
 
   if (isApi && PUBLIC_API_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
     return NextResponse.next();
@@ -60,6 +62,11 @@ export async function proxy(request: NextRequest) {
   // response parsing, so they get a plain 401 instead.
   if (isApi) {
     return NextResponse.json({ error: "សូម login មុននឹងបន្ត។" }, { status: 401 });
+  }
+
+  // Let Next.js render its public 404 for unknown URLs and static files.
+  if (!PROTECTED_PAGES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) {
+    return NextResponse.next();
   }
 
   const loginUrl = new URL("/login", request.url);

@@ -6,6 +6,7 @@ import { SUPPORT_TELEGRAM_URL } from "@/lib/support-contact";
 import { getOptionalUser } from "@/lib/session";
 import { safeLoginDestination } from "@/lib/auth-redirect";
 import { redirect } from "next/navigation";
+import Link from "next/link";
 
 // Kept in the HTML so a delayed static stylesheet cannot leave the sign-in
 // screen as unstyled browser defaults while a new deployment propagates.
@@ -72,6 +73,7 @@ const criticalLoginCss = `
     .login-main{background:#073f39}
     .login-layout{display:block}
     .login-left{min-height:0;padding:28px 24px 24px}
+    .login-brand{display:none}
     .login-floating-stack,.login-ornament,.login-ribbon{display:none}
     .login-brand-mark{width:62px;height:62px;border-radius:20px}
     .login-brand-mark svg{width:30px;height:30px}
@@ -151,22 +153,22 @@ export default async function LoginPage({
                   <Icon className="h-6 w-6 text-white sm:h-7 sm:w-7" strokeWidth={2.1} />
                 </span>
                 <span className="login-feature-title mt-3 text-xs font-semibold leading-5 sm:text-sm">{km ? kh : en}</span>
-                <span className="login-feature-detail mt-1 hidden text-xs leading-4 text-white/75 sm:block">({detail})</span>
+                {km ? <span className="login-feature-detail mt-1 hidden text-xs leading-4 text-white/75 sm:block">({detail})</span> : null}
               </div>
             ))}
           </div>
           <div className="login-floating-stack" aria-hidden="true">
             <div className="login-floating-card">
               <AudioTileIcon icon="audio" />
-              <span><strong>{km ? "កត់ត្រាកិច្ចប្រជុំ" : "Meeting transcript"}</strong><small>Transcription</small></span>
+              <span><strong>{km ? "កត់ត្រាកិច្ចប្រជុំ" : "Meeting transcript"}</strong>{km ? <small>Transcription</small> : null}</span>
             </div>
             <div className="login-floating-card">
               <AudioTileIcon icon="summary" />
-              <span><strong>{km ? "សង្ខេបដោយ AI" : "AI summary"}</strong><small>AI Summary</small></span>
+              <span><strong>{km ? "សង្ខេបដោយ AI" : "AI summary"}</strong>{km ? <small>AI Summary</small> : null}</span>
             </div>
             <div className="login-floating-card">
               <AudioTileIcon icon="tasks" />
-              <span><strong>{km ? "តាមដានការងារ" : "Action tracking"}</strong><small>Action Tracking</small></span>
+              <span><strong>{km ? "តាមដានការងារ" : "Action tracking"}</strong>{km ? <small>Action Tracking</small> : null}</span>
             </div>
           </div>
           <div className="mt-auto hidden min-h-20 lg:block" />
@@ -212,6 +214,10 @@ export default async function LoginPage({
               <span>{km ? "សួរអំពីអេប ការបង់ប្រាក់ ឬការប្រើប្រាស់ សូមទាក់ទងតាមរយៈ" : "For questions about the app, payments, or using it, contact us via"}</span>
               <span className="whitespace-nowrap">Telegram @malis7171</span>
             </a>
+            <div className="mt-4 flex flex-wrap justify-center gap-4 text-xs text-[#087862]">
+              <Link href="/privacy" className="underline">{km ? "គោលការណ៍ឯកជនភាព" : "Privacy Policy"}</Link>
+              <Link href="/terms" className="underline">{km ? "លក្ខខណ្ឌប្រើប្រាស់" : "Terms of Service"}</Link>
+            </div>
             <div className="login-card-art" aria-hidden="true" />
           </section>
         </div>

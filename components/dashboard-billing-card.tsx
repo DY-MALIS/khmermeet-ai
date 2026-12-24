@@ -34,9 +34,9 @@ function Meter({ label, used, limit, language }: { label: string; used: number; 
   </div>;
 }
 
-export function DashboardBillingCard({ quota, language, isAdmin = false }: { quota: Quota; language: "km" | "en"; isAdmin?: boolean }) {
+export function DashboardBillingCard({ quota, language, isAdmin = false, initialPlan }: { quota: Quota; language: "km" | "en"; isAdmin?: boolean; initialPlan?: PaidPlan }) {
   const router = useRouter();
-  const [selected, setSelected] = useState<PaidPlan>(quota.planId === "plus" || quota.planId === "premium" ? quota.planId : "starter");
+  const [selected, setSelected] = useState<PaidPlan>(initialPlan ?? (quota.planId === "plus" || quota.planId === "premium" ? quota.planId : "starter"));
   const [showQr, setShowQr] = useState(false);
   const [busy, setBusy] = useState(false);
   const [busyLabel, setBusyLabel] = useState("");
@@ -77,16 +77,16 @@ export function DashboardBillingCard({ quota, language, isAdmin = false }: { quo
     <p className="text-xs font-bold uppercase tracking-wide text-[#087862]">{t("ម៉ោងប្រើប្រាស់ និងតម្លៃ", "Usage and pricing")}</p>
     <h2 className="mt-1 text-xl font-black text-[#073f39]">{t("គម្រោងបច្ចុប្បន្ន", "Current plan")}: {currentName}</h2>
     <div className="mt-4 grid gap-4 sm:grid-cols-2">
-      <Meter label={t("Upload · ម៉ោងនិយាយ", "Upload · spoken time")} used={quota.usedSeconds} limit={quota.limitSeconds} language={language} />
+      <Meter label={t("Upload · រយៈពេលឯកសារ", "Upload · file duration")} used={quota.usedSeconds} limit={quota.limitSeconds} language={language} />
       <Meter label={t("LiveKit · ម៉ោងប្រជុំ", "LiveKit · meeting time")} used={quota.liveUsedSeconds} limit={quota.liveLimitSeconds} language={language} />
     </div>
-    <p className="mt-2 text-xs text-slate-500">{t("Upload រាប់តែពេលនិយាយ។ LiveKit រាប់រយៈពេលប្រជុំ។ កំណត់ឡើងវិញ៖ ", "Upload counts spoken time; LiveKit counts meeting time. Resets: ")}{new Date(quota.periodEnd).toLocaleDateString(language === "km" ? "km-KH" : "en-US")}</p>
+    <p className="mt-2 text-xs text-slate-500">{t("Upload រាប់រយៈពេលឯកសារទាំងមូល។ ប្រជុំអនឡាញរាប់រយៈពេលប្រជុំ។ កំណត់ឡើងវិញ៖ ", "Upload counts full file duration. Online meetings count meeting time. Resets: ")}{new Date(quota.periodEnd).toLocaleDateString(language === "km" ? "km-KH" : "en-US")}</p>
     <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <div className={`rounded-xl border p-4 text-left ${quota.planId === "free" ? "border-[#087862] bg-[#eef9f4] ring-2 ring-[#087862]/20" : "border-slate-200"}`}>
         <span className="block font-bold">Free</span>
         <span className="block text-2xl font-black">$0<span className="text-sm font-normal text-slate-500">{t("/ខែ", "/month")}</span></span>
-        <span className="mt-3 block text-sm font-semibold">{t("Upload សំឡេង/វីដេអូ", "Audio/video upload")}: {FREE_SECONDS / 60} {t("នាទីនិយាយ", "spoken minutes")}</span>
-        <span className="block text-sm font-semibold">{t("ប្រជុំផ្ទាល់ LiveKit", "LiveKit meetings")}: {FREE_SECONDS / 60} {t("នាទីប្រជុំ", "meeting minutes")}</span>
+        <span className="mt-3 block text-sm font-semibold">{t("Upload សំឡេង/វីដេអូ", "Audio/video upload")}: {FREE_SECONDS / 60} {t("នាទីឯកសារ", "file minutes")}</span>
+        <span className="block text-sm font-semibold">{t("ប្រជុំអនឡាញ", "Online meetings")}: {FREE_SECONDS / 60} {t("នាទីប្រជុំ", "meeting minutes")}</span>
         <span className="mt-4 block border-t border-[#d5e7e0] pt-3 text-xs font-bold uppercase tracking-wide text-[#087862]">{t("មុខងារដែលទទួលបាន", "Included features")}</span>
         <span className="mt-2 grid gap-2">
           {features.map((feature) => <span key={feature} className="flex items-start gap-2 text-sm leading-5"><Check aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#087862]" />{feature}</span>)}
@@ -98,8 +98,8 @@ export function DashboardBillingCard({ quota, language, isAdmin = false }: { quo
         return <button key={id} type="button" disabled={!canSelectPlan} onClick={() => setSelected(id)} aria-pressed={canSelectPlan && selected === id} className={`rounded-xl border p-4 text-left disabled:cursor-default ${highlighted ? "border-[#087862] bg-[#eef9f4] ring-2 ring-[#087862]/20" : "border-slate-200 hover:border-[#087862]"}`}>
           <span className="block font-bold">{plan.name}</span>
           <span className="block text-2xl font-black">${plan.monthlyCents / 100}<span className="text-sm font-normal text-slate-500">{t("/ខែ", "/month")}</span></span>
-          <span className="mt-3 block text-sm font-semibold">{t("Upload សំឡេង/វីដេអូ", "Audio/video upload")}: {plan.uploadSeconds / 3600} {t("ម៉ោងនិយាយ", "spoken hours")}</span>
-          <span className="block text-sm font-semibold">{t("ប្រជុំផ្ទាល់ LiveKit", "LiveKit meetings")}: {plan.liveSeconds / 3600} {t("ម៉ោងប្រជុំ", "meeting hours")}</span>
+          <span className="mt-3 block text-sm font-semibold">{t("Upload សំឡេង/វីដេអូ", "Audio/video upload")}: {plan.uploadSeconds / 3600} {t("ម៉ោងឯកសារ", "file hours")}</span>
+          <span className="block text-sm font-semibold">{t("ប្រជុំអនឡាញ", "Online meetings")}: {plan.liveSeconds / 3600} {t("ម៉ោងប្រជុំ", "meeting hours")}</span>
           <span className="mt-4 block border-t border-[#d5e7e0] pt-3 text-xs font-bold uppercase tracking-wide text-[#087862]">{t("មុខងារដែលទទួលបាន", "Included features")}</span>
           <span className="mt-2 grid gap-2">
             {features.map((feature) => <span key={feature} className="flex items-start gap-2 text-sm leading-5"><Check aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#087862]" />{feature}</span>)}
