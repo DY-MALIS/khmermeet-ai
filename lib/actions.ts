@@ -87,7 +87,7 @@ export async function extractTasks(formData: FormData) {
   if (!meeting) throw new Error("No meeting found.");
   if (!meeting.transcript?.trim()) throw new Error("Transcript is empty.");
   if (!hasUsableTranscript(meeting.transcript)) throw new Error("Transcript has no clear speech text. Please re-transcribe or paste the correct meeting text before extracting tasks.");
-  const tasks = await extractMeetingTasks(meeting.transcript, normalizeTranscriptionLanguageMode(meeting.language));
+  const tasks = await extractMeetingTasks(meeting.transcript, normalizeTranscriptionLanguageMode(meeting.language), meeting.createdAt);
   await prisma.$transaction([
     prisma.task.deleteMany({ where: { meetingId: id } }),
     ...(tasks.length

@@ -6,6 +6,7 @@ import { buildSmartNotePrompt } from "@/lib/ai/prompts/smartNotePrompt";
 import { buildMeetingQaPrompt, type AnswerVoice, type MeetingQaTurn } from "@/lib/ai/prompts/meetingQaPrompt";
 import type { DocumentLanguageMode } from "@/lib/ai/prompts/languageInstruction";
 import { hasTranscriptionPromptLeakage, hasUsableTranscript } from "@/lib/transcript-quality";
+import { startOfTodayInCambodia } from "@/lib/meeting-analytics";
 
 type TextPart = { text: string };
 
@@ -817,14 +818,26 @@ export async function generateSlideBullets(summary: string, language: DocumentLa
   });
 }
 
-export async function extractMeetingTasks(transcript: string, language: DocumentLanguageMode = "km") {
+// Belt and suspenders: never trust the model's date math alone. A deadline
+// earlier than the meeting's own calendar day (Asia/Phnom_Penh) is never
+// valid, however it was produced - drop it instead of saving a stale date
+// no one asked for.
+export function clampTaskDeadline(rawDeadline: string | null | undefined, meetingDate: Date) {
+  if (!rawDeadline) return null;
+  const parsed = new Date(rawDeadline);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.getTime() < startOfTodayInCambodia(meetingDate).getTime() ? null : rawDeadline;
+}
+
+export async function extractMeetingTasks(transcript: string, language: DocumentLanguageMode = "km", meetingDate: Date = new Date()) {
   if (!transcript.trim()) throw new Error("Transcript is empty.");
   if (!hasOpenRouterKey()) return fallbackTasks(transcript);
-  const raw = await generateOpenRouterContent([{ text: buildTaskExtractionPrompt(transcript, language) }], {
+  const raw = await generateOpenRouterContent([{ text: buildTaskExtractionPrompt(transcript, language, meetingDate) }], {
     json: true,
     temperature: 0.1
   });
-  return taskSchema.parse(parseJsonObject(raw)).tasks;
+  const tasks = taskSchema.parse(parseJsonObject(raw)).tasks;
+  return tasks.map((task) => ({ ...task, deadline: clampTaskDeadline(task.deadline, meetingDate) }));
 }
 
 export async function extractMeetingSmartNote(transcript: string, language: DocumentLanguageMode = "km") {

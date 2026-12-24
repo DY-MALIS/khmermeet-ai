@@ -43,7 +43,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     }
 
     try {
-      const tasks = await extractMeetingTasks(meeting.transcript, language);
+      const tasks = await extractMeetingTasks(meeting.transcript, language, meeting.createdAt);
       if (tasks.length) {
         await prisma.task.createMany({
           data: tasks.map((task) => ({
