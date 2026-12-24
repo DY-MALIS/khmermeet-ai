@@ -67,7 +67,7 @@ export default async function MeetingsPage({ searchParams }: { searchParams: Pro
                 <Link href={`/meetings/${meeting.id}`} className="text-lg font-bold text-ink hover:text-leaf">{meeting.title}</Link>
                 <form action={deleteMeeting}>
                   <input type="hidden" name="id" value={meeting.id} />
-                  <ActionButton className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600"><Trash2 className="h-4 w-4" /></ActionButton>
+                  <ActionButton className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600" confirmMessage={text.confirmDeleteMeeting}><Trash2 className="h-4 w-4" /></ActionButton>
                 </form>
               </div>
               <p className="text-sm text-slate-500">{meeting.createdAt.toLocaleDateString()} · {formatMeetingDuration(meeting.duration)}</p>

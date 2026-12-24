@@ -72,6 +72,15 @@ export function MeetingTranscriptPanel({
     }
   }, [initialTranscript, meetingId]);
 
+  // Edits to the transcript only save when the form below is submitted -
+  // warn before a reload/close/back navigation throws away unsaved text.
+  useEffect(() => {
+    if (transcript === initialTranscript) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [transcript, initialTranscript]);
+
   useEffect(() => {
     const pendingTranscript = pendingTranscribedTranscriptRef.current;
 

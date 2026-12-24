@@ -59,7 +59,7 @@ export function TaskCard({ task, overdue }: { task: Task; overdue: boolean }) {
       <div className="mt-3">
         <form action={deleteTask}>
           <input type="hidden" name="id" value={task.id} />
-          <ActionButton className="kh-button-secondary w-full justify-center text-red-600"><Trash2 className="h-4 w-4" /></ActionButton>
+          <ActionButton className="kh-button-secondary w-full justify-center text-red-600" confirmMessage={text.confirmDeleteTask}><Trash2 className="h-4 w-4" /></ActionButton>
         </form>
       </div>
     </div>

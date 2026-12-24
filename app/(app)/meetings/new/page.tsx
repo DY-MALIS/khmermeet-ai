@@ -81,7 +81,7 @@ async function SavedRecordings({ user, text }: { user: Awaited<ReturnType<typeof
                   </div>
                   <form action={deleteMeeting}>
                     <input type="hidden" name="id" value={meeting.id} />
-                    <ActionButton className="kh-button-secondary border-red-100 text-red-600 hover:bg-red-50">
+                    <ActionButton className="kh-button-secondary border-red-100 text-red-600 hover:bg-red-50" confirmMessage={text.confirmDeleteMeeting}>
                       <Trash2 className="h-4 w-4" />
                       {text.delete}
                     </ActionButton>
