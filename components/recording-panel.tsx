@@ -56,8 +56,14 @@ const clearVoiceAudioConstraints: MediaTrackConstraints = {
 const TARGET_INPUT_RMS = 0.1;
 // Below this there is nothing to measure - an empty room, not a weak
 // microphone - so the gain is left where it is rather than wound up into the
-// noise floor.
-const SPEECH_FLOOR_RMS = 0.001;
+// noise floor. Confirmed live: 0.001 was too close to typical room-tone/fan
+// hiss RMS, so an otherwise-silent room still cleared this floor and the
+// gain wound up toward MAX_INPUT_GAIN, amplifying that noise into a meter
+// reading (and a recorded level) that looked like someone was speaking when
+// no one was. Raised an order of magnitude, still well under the 0.1
+// speech target, so real speech - even a distant, quiet speaker - clears it
+// easily while plain ambient noise mostly does not.
+const SPEECH_FLOOR_RMS = 0.01;
 const MIN_INPUT_GAIN = 1;
 const MAX_INPUT_GAIN = 16;
 
