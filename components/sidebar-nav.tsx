@@ -1,7 +1,7 @@
 "use client";
 
 import { AudioLines, BarChart3, Bot, CalendarPlus, CreditCard, FileText, History, Settings, UploadCloud, Video, Volume2 } from "lucide-react";
-import Link, { useLinkStatus } from "next/link";
+import type { MouseEvent } from "react";
 import { usePathname } from "next/navigation";
 import { cn } from "@/components/ui";
 import { useDisplayLanguage } from "@/lib/display-language";
@@ -58,8 +58,11 @@ export function SidebarNav() {
   const labels = navigationLabels[language];
   const text = uiText[language];
 
-  function guardActiveCall(event: { preventDefault: () => void }, href: string) {
-    if (pathname === href) return;
+  function guardActiveCall(event: MouseEvent<HTMLAnchorElement>, href: string) {
+    if (pathname === href) {
+      event.preventDefault();
+      return;
+    }
     const hasActiveCall = sessionStorage.getItem("khmermeet-active-call") === "true";
     if (hasActiveCall) {
       event.preventDefault();
@@ -88,10 +91,10 @@ export function SidebarNav() {
                   pathname !== "/meetings/new" &&
                   pathname !== "/meetings/call");
               return (
-                <Link
+                <a
                   key={item.href}
                   href={item.href}
-                  onNavigate={(event) => guardActiveCall(event, item.href)}
+                  onClick={(event) => guardActiveCall(event, item.href)}
                   className={cn(
                     "group relative flex min-h-11 min-w-0 items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition lg:gap-3 lg:px-4",
                     active
@@ -103,25 +106,12 @@ export function SidebarNav() {
                   {active ? <span className="absolute left-0 top-2 h-7 w-1 rounded-r-full bg-[#f5cb3f]" /> : null}
                   <item.icon className={cn("h-4 w-4", active ? "text-white" : "text-emerald-100/70 group-hover:text-white")} />
                   <span className="min-w-0 truncate leading-5">{labels[item.labelKey]}</span>
-                  <NavigationPending language={language} />
-                </Link>
+                </a>
               );
             })}
           </div>
         </div>
       ))}
     </nav>
-  );
-}
-
-function NavigationPending({ language }: { language: "km" | "en" }) {
-  const { pending } = useLinkStatus();
-  if (!pending) return null;
-
-  return (
-    <span role="status" className="ml-auto shrink-0">
-      <span className="sr-only">{language === "km" ? "កំពុងបើកទំព័រ" : "Opening page"}</span>
-      <span aria-hidden="true" className="block h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
-    </span>
   );
 }
