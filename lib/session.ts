@@ -10,23 +10,16 @@ export function isAdminEmail(email: string | null | undefined) {
   return adminEmails.has((email ?? "").trim().toLowerCase());
 }
 
-export function ownerWhere(user: { id: string; email?: string | null }) {
-  return isAdminEmail(user.email) ? {} : { createdById: user.id };
-}
-
-export function meetingOwnerWhere(user: { id: string; email?: string | null }) {
-  return isAdminEmail(user.email) ? {} : { meeting: { createdById: user.id } };
-}
-
-// Unlike ownerWhere/meetingOwnerWhere, these never widen for the admin
-// account - the dashboard and tasks list are personal views of one user's
-// own work, not a support tool, so they must stay scoped to that one
-// account (and stay identical to each other) regardless of who is signed in.
-export function myOwnerWhere(user: { id: string }) {
+// These never widen for the admin account. Meeting content - transcripts,
+// summaries, tasks, recorded audio, voiceprints, AI-assistant answers - is
+// private to the account that created it; the admin role only manages
+// accounts and billing (checked separately via isAdminEmail in the billing
+// routes), never other people's meeting content.
+export function ownerWhere(user: { id: string }) {
   return { createdById: user.id };
 }
 
-export function myMeetingOwnerWhere(user: { id: string }) {
+export function meetingOwnerWhere(user: { id: string }) {
   return { meeting: { createdById: user.id } };
 }
 

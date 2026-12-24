@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Plus, UserRound } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { myMeetingOwnerWhere, myOwnerWhere, requireUser } from "@/lib/session";
+import { meetingOwnerWhere, ownerWhere, requireUser } from "@/lib/session";
 import { createTask } from "@/lib/actions";
 import { ActionButton } from "@/components/action-button";
 import { EmptyState } from "@/components/ui";
@@ -21,7 +21,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const data = await prisma.task
     .findMany({
       where: {
-        ...myMeetingOwnerWhere(user),
+        ...meetingOwnerWhere(user),
         status: params.status ? (params.status as TaskStatus) : undefined,
         priority: params.priority ? (params.priority as TaskPriority) : undefined,
         deadline: params.overdue === "true" ? { lt: today } : undefined,
@@ -35,7 +35,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const { tasks, dbUnavailable } = data;
   const meetings = await prisma.meeting
     .findMany({
-      where: myOwnerWhere(user),
+      where: ownerWhere(user),
       orderBy: { createdAt: "desc" },
       take: 30
     })
