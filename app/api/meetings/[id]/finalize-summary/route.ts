@@ -99,7 +99,6 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     revalidatePath("/meetings");
     revalidatePath("/transcripts");
     revalidatePath("/summaries");
-    revalidatePath("/tasks");
     revalidatePath(`/meetings/${id}`);
 
     return NextResponse.json({ summaryGenerated, tasksCreated, aiError: aiError || null });

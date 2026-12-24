@@ -126,8 +126,8 @@ async function DashboardContent({ userId, ui }: { userId: string; ui: Awaited<Re
           <section aria-label={t("ស្ថិតិសំខាន់ៗ", "Key metrics")} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <Metric href="/meetings" icon={CalendarDays} label={text.totalMeetings} value={data.meetingCount} hint={t("កិច្ចប្រជុំទាំងអស់", "All saved meetings")} />
             <Metric href="/meetings/new" icon={FileAudio2} label={t("ឯកសារសំឡេង", "Saved audio")} value={data.audioCount} hint={t("ប្រជុំដែលមានសំឡេង", "Meetings with audio")} />
-            <Metric href="/tasks" icon={ListTodo} label={t("កិច្ចការត្រូវធ្វើ", "Open tasks")} value={openCount} hint={t("រង់ចាំ និងកំពុងធ្វើ", "Pending and in progress")} />
-            <Metric href="/tasks?overdue=true" icon={Clock3} label={text.overdueStat} value={data.overdueCount} hint={t("ត្រូវការតាមដាន", "Needs attention")} alert={data.overdueCount > 0} />
+            <Metric icon={ListTodo} label={t("កិច្ចការត្រូវធ្វើ", "Open tasks")} value={openCount} hint={t("រង់ចាំ និងកំពុងធ្វើ", "Pending and in progress")} />
+            <Metric icon={Clock3} label={text.overdueStat} value={data.overdueCount} hint={t("ត្រូវការតាមដាន", "Needs attention")} alert={data.overdueCount > 0} />
           </section>
 
           <div className="grid gap-4 xl:grid-cols-[1.35fr_1fr]">
@@ -195,7 +195,7 @@ async function DashboardContent({ userId, ui }: { userId: string; ui: Awaited<Re
                 </div>
               ) : <EmptyState title={text.noMeetingsYet} description={text.noMeetingsYetDescription} />}
             </DashboardPanel>
-            <DashboardPanel title={t("កិច្ចការបន្ទាប់", "Next action items")} href="/tasks" action={t("មើលកិច្ចការ", "View tasks")}>
+            <DashboardPanel title={t("កិច្ចការបន្ទាប់", "Next action items")}>
               {data.nextTasks.length ? (
                 <div className="divide-y divide-slate-100">
                   {data.nextTasks.map((task) => {
@@ -257,15 +257,23 @@ function QuickLink({ href, icon: Icon, label, primary = false }: { href: string;
   return <Link href={href} className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition ${primary ? "bg-white text-[#075548] hover:bg-emerald-50" : "border border-white/25 bg-white/10 text-white hover:bg-white/20"}`}><Icon className="h-4 w-4" />{label}</Link>;
 }
 
-function Metric({ href, icon: Icon, label, value, hint, alert = false }: { href: string; icon: typeof Mic; label: string; value: number; hint: string; alert?: boolean }) {
-  return (
-    <Link href={href} className="group rounded-[1.35rem] border border-[#dbe9df] bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-[#84c9b4] hover:shadow-md">
+function Metric({ href, icon: Icon, label, value, hint, alert = false }: { href?: string; icon: typeof Mic; label: string; value: number; hint: string; alert?: boolean }) {
+  const content = (
+    <>
       <div className="flex items-start justify-between gap-2">
         <span className="text-sm font-semibold text-slate-600">{label}</span>
         <span className={`grid h-9 w-9 place-items-center rounded-xl ${alert ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-[#087862]"}`}><Icon className="h-5 w-5" /></span>
       </div>
       <p className="mt-3 text-4xl font-black tracking-tight text-ink">{value}</p>
-      <p className="mt-1 flex items-center justify-between text-xs text-slate-500">{hint}<ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /></p>
+      <p className="mt-1 flex items-center justify-between text-xs text-slate-500">{hint}{href ? <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" /> : null}</p>
+    </>
+  );
+  if (!href) {
+    return <div className="rounded-[1.35rem] border border-[#dbe9df] bg-white p-5 shadow-sm">{content}</div>;
+  }
+  return (
+    <Link href={href} className="group rounded-[1.35rem] border border-[#dbe9df] bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-[#84c9b4] hover:shadow-md">
+      {content}
     </Link>
   );
 }
@@ -274,12 +282,12 @@ function ProgressRow({ label, value, color }: { label: string; value: number; co
   return <div className="flex items-center gap-2 text-sm"><span className={`h-2.5 w-2.5 rounded-full ${color}`} /><span className="flex-1 text-slate-600">{label}</span><span className="font-bold text-ink">{value}</span></div>;
 }
 
-function DashboardPanel({ title, href, action, children }: { title: string; href: string; action: string; children: React.ReactNode }) {
+function DashboardPanel({ title, href, action, children }: { title: string; href?: string; action?: string; children: React.ReactNode }) {
   return (
     <section className="rounded-[1.4rem] border border-[#dbe9df] bg-white p-5 shadow-sm sm:p-6">
       <div className="mb-5 flex items-center justify-between gap-3">
         <h2 className="text-lg font-bold text-ink">{title}</h2>
-        <Link href={href} className="inline-flex shrink-0 items-center gap-1 text-sm font-bold text-[#087862] hover:underline">{action}<ArrowRight className="h-4 w-4" /></Link>
+        {href ? <Link href={href} className="inline-flex shrink-0 items-center gap-1 text-sm font-bold text-[#087862] hover:underline">{action}<ArrowRight className="h-4 w-4" /></Link> : null}
       </div>
       {children}
     </section>

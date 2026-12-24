@@ -21,7 +21,6 @@ function revalidateMeetingViews(meetingId: string) {
   revalidatePath("/meetings/new");
   revalidatePath("/transcripts");
   revalidatePath("/summaries");
-  revalidatePath("/tasks");
   revalidatePath(`/meetings/${meetingId}`);
 }
 

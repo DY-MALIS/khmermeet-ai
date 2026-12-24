@@ -24,7 +24,7 @@ const PUBLIC_APP_ASSETS = new Set([
   "/login-angkor-footer.webp"
 ]);
 const PUBLIC_PAGES = new Set(["/", "/privacy", "/terms", "/robots.txt", "/sitemap.xml"]);
-const PROTECTED_PAGES = ["/dashboard", "/meetings", "/upload", "/transcripts", "/summaries", "/text-to-speech", "/voices", "/studio", "/tasks", "/settings", "/billing", "/ai-workspace"];
+const PROTECTED_PAGES = ["/dashboard", "/meetings", "/upload", "/transcripts", "/summaries", "/text-to-speech", "/voices", "/studio", "/settings", "/billing", "/ai-workspace"];
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
