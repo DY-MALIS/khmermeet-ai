@@ -18,6 +18,18 @@ export function meetingOwnerWhere(user: { id: string; email?: string | null }) {
   return isAdminEmail(user.email) ? {} : { meeting: { createdById: user.id } };
 }
 
+// Unlike ownerWhere/meetingOwnerWhere, these never widen for the admin
+// account - the dashboard and tasks list are personal views of one user's
+// own work, not a support tool, so they must stay scoped to that one
+// account (and stay identical to each other) regardless of who is signed in.
+export function myOwnerWhere(user: { id: string }) {
+  return { createdById: user.id };
+}
+
+export function myMeetingOwnerWhere(user: { id: string }) {
+  return { meeting: { createdById: user.id } };
+}
+
 // middleware.ts already blocks any request under this app from reaching a
 // page/action/API route without a valid session, so a missing session here
 // means the two are out of sync (e.g. a route not covered by the middleware

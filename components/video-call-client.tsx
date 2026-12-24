@@ -14,7 +14,7 @@ function CallLoadFallback() {
     <div className="kh-card space-y-3 p-5">
       <p className="text-sm font-semibold text-red-600"><BilingualText km="មិនអាចផ្ទុកប្រជុំវីដេអូបាន" en="Video call could not load" /></p>
       <p className="text-sm leading-6 text-slate-600">
-        <BilingualText km="ប្រព័ន្ធប្រជុំ LiveKit មិនអាចចាប់ផ្ដើមក្នុងកម្មវិធីរុករកនេះបានទេ។ សូមផ្ទុកទំព័រឡើងវិញ។ បើនៅតែមិនបាន សូមត្រឡប់ទៅផ្ទាំងគ្រប់គ្រង ហើយបើកប្រជុំម្ដងទៀត។" en="The LiveKit meeting module failed to start in this browser. Refresh the page. If it still fails, return to Dashboard and open Meetings again." />
+        <BilingualText km="ប្រព័ន្ធប្រជុំអនឡាញមិនអាចចាប់ផ្ដើមក្នុងកម្មវិធីរុករកនេះបានទេ។ សូមផ្ទុកទំព័រឡើងវិញ។ បើនៅតែមិនបាន សូមត្រឡប់ទៅផ្ទាំងគ្រប់គ្រង ហើយបើកប្រជុំម្ដងទៀត។" en="The online meeting module failed to start in this browser. Refresh the page. If it still fails, return to Dashboard and open Meetings again." />
       </p>
       <div className="flex flex-wrap gap-2">
         <button className="kh-button-primary" type="button" onClick={() => window.location.reload()}>
@@ -67,7 +67,7 @@ class VideoCallErrorBoundary extends Component<
         <div className="kh-card space-y-3 p-5">
           <p className="text-sm font-semibold text-red-600"><BilingualText km="ប្រជុំវីដេអូមានបញ្ហា" en="Video call error" /></p>
           <p className="text-sm leading-6 text-slate-600">
-            <BilingualText km="ទំព័រប្រជុំបានបើក ប៉ុន្តែប្រព័ន្ធ LiveKit មានបញ្ហាមុនពេលភ្ជាប់។" en="The meeting page opened, but the LiveKit call UI crashed before it could connect." />
+            <BilingualText km="ទំព័រប្រជុំបានបើក ប៉ុន្តែប្រព័ន្ធប្រជុំអនឡាញមានបញ្ហាមុនពេលភ្ជាប់។" en="The meeting page opened, but the online meeting UI crashed before it could connect." />
           </p>
           {this.state.message ? <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{this.state.message}</p> : null}
           <div className="flex flex-wrap gap-2">

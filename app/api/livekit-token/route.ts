@@ -33,7 +33,7 @@ export async function POST(request: Request) {
     if (!livekitUrl || !apiKey || !apiSecret) {
       return NextResponse.json(
         {
-          error: "LiveKit is not configured.",
+          error: "Online meetings are not configured.",
           hint: "Set NEXT_PUBLIC_LIVEKIT_URL, LIVEKIT_API_KEY, and LIVEKIT_API_SECRET in Vercel."
         },
         { status: 500 }

@@ -203,7 +203,7 @@ export function LiveKitCallRoom({ defaultName }: { defaultName?: string } = {}) 
           body: JSON.stringify({ sessionId }), keepalive: true
         });
         if (active && response.status === 402) {
-          setError("LiveKit meeting time has run out for this month.");
+          setError(t("ម៉ោងប្រជុំអនឡាញប្រចាំខែបានអស់ហើយ។", "Online meeting time has run out for this month."));
           setTokenPayload(null);
         }
       } catch { /* The next heartbeat retries after a connection problem. */ }
@@ -218,7 +218,7 @@ export function LiveKitCallRoom({ defaultName }: { defaultName?: string } = {}) 
       window.removeEventListener("pagehide", onPageHide);
       void tick();
     };
-  }, [tokenPayload?.usageSessionId]);
+  }, [tokenPayload?.usageSessionId, t]);
 
   useEffect(() => {
     syncMeetingParams({ setRoom, setTitle, setIsInviteGuest });
@@ -354,7 +354,7 @@ export function LiveKitCallRoom({ defaultName }: { defaultName?: string } = {}) 
     return (
       <div className="space-y-5">
         <div className="rounded-lg border border-sky/20 bg-sky/10 p-4 text-sm text-ink">
-          {t("របៀប HD ប្រើ LiveKit SFU សម្រាប់ប្រជុំក្រុមធំ។", "HD mode uses LiveKit SFU for large group calls.")} {t("ប្រជុំ", "Meeting")}: <b>{meetingTitle()}</b> · {t("បន្ទប់", "Room")}: <b>{tokenPayload.room}</b>
+          {t("របៀប HD ប្រើប្រព័ន្ធចែកចាយសំឡេង/វីដេអូសម្រាប់ប្រជុំក្រុមធំ។", "HD mode uses a multi-participant relay for large group calls.")} {t("ប្រជុំ", "Meeting")}: <b>{meetingTitle()}</b> · {t("បន្ទប់", "Room")}: <b>{tokenPayload.room}</b>
         </div>
         {notice ? <div className="rounded-lg bg-leaf/10 p-3 text-sm text-leaf">{notice}</div> : null}
         <div className="kh-card flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
@@ -495,7 +495,7 @@ export function LiveKitCallRoom({ defaultName }: { defaultName?: string } = {}) 
         </button>
       </div>
       <div className="rounded-lg border border-sky/20 bg-sky/10 p-4 text-sm leading-7 text-ink">
-        {t("របៀប LiveKit គាំទ្រប្រជុំសំឡេង និងវីដេអូជាក្រុម ការចែករំលែកអេក្រង់ និងការជជែក។ សម្រាប់ក្រុមធំ សូមប្រើសំឡេងជាចម្បង ហើយបើកកាមេរ៉ាតែពេលត្រូវនិយាយ ឬបង្ហាញ។ ប្រសិនបើគ្មានកាមេរ៉ា អ្នកអាចចូលដោយបិទវា។ បើកកាមេរ៉ាមិនបាន សូមពិនិត្យសិទ្ធិកាមេរ៉ាក្នុងកម្មវិធីរុករក។", "LiveKit supports group audio and video, screen sharing, and chat. For large calls, use audio first and turn on cameras only when speaking or presenting. You can join without a camera. If a camera does not work, check your browser permissions.")}
+        {t("ប្រជុំអនឡាញគាំទ្រសំឡេង និងវីដេអូជាក្រុម ការចែករំលែកអេក្រង់ និងការជជែក។ សម្រាប់ក្រុមធំ សូមប្រើសំឡេងជាចម្បង ហើយបើកកាមេរ៉ាតែពេលត្រូវនិយាយ ឬបង្ហាញ។ ប្រសិនបើគ្មានកាមេរ៉ា អ្នកអាចចូលដោយបិទវា។ បើកកាមេរ៉ាមិនបាន សូមពិនិត្យសិទ្ធិកាមេរ៉ាក្នុងកម្មវិធីរុករក។", "Online meetings support group audio and video, screen sharing, and chat. For large calls, use audio first and turn on cameras only when speaking or presenting. You can join without a camera. If a camera does not work, check your browser permissions.")}
       </div>
       {notice ? <div className="rounded-lg bg-leaf/10 p-3 text-sm text-leaf">{notice}</div> : null}
       {error ? <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div> : null}
@@ -762,7 +762,7 @@ function LiveKitCallControls({ onLeaveRequest }: { onLeaveRequest: () => void })
     const publication = await localParticipant.setMicrophoneEnabled(true, microphoneOptions());
     const mediaTrack = publication?.track?.mediaStreamTrack;
     if (!mediaTrack || mediaTrack.readyState !== "live") {
-      setMicNotice(t("មីក្រូហ្វូន LiveKit មិនដំណើរការ។ កំពុងសាកមីក្រូហ្វូនបម្រុង...", "LiveKit microphone is not live. Trying a backup microphone..."));
+      setMicNotice(t("មីក្រូហ្វូនមិនដំណើរការ។ កំពុងសាកមីក្រូហ្វូនបម្រុង...", "Microphone is not live. Trying a backup microphone..."));
       await publishManualMicrophoneFallback();
       await loadAudioDevices();
       setMicNotice(t("បានភ្ជាប់មីក្រូហ្វូនបម្រុង។ សូមសាកនិយាយម្ដងទៀត។", "Backup microphone connected. Try speaking again."));
@@ -771,7 +771,7 @@ function LiveKitCallControls({ onLeaveRequest }: { onLeaveRequest: () => void })
 
     const level = await measureTrackLevel(mediaTrack);
     if (level <= 1) {
-      setMicNotice(t("មីក្រូហ្វូន LiveKit នៅស្ងាត់។ កំពុងសាកមីក្រូហ្វូនបម្រុង...", "LiveKit microphone is silent. Trying a backup microphone..."));
+      setMicNotice(t("មីក្រូហ្វូននៅស្ងាត់។ កំពុងសាកមីក្រូហ្វូនបម្រុង...", "Microphone is silent. Trying a backup microphone..."));
       await publishManualMicrophoneFallback();
       await loadAudioDevices();
       setMicNotice(t("បានភ្ជាប់មីក្រូហ្វូនបម្រុង។ សូមសាកនិយាយម្ដងទៀត។", "Backup microphone connected. Try speaking again."));
@@ -1476,7 +1476,7 @@ function LiveKitMeetingAgent({
       startedAtRef.current = Date.now();
       setSeconds(0);
       setRecording(true);
-      setNotice(t("ជំនួយការប្រជុំកំពុងថតសំឡេងពីបន្ទប់ LiveKit។", "Meeting Agent is recording audio from the LiveKit room."));
+      setNotice(t("ជំនួយការប្រជុំកំពុងថតសំឡេងពីបន្ទប់ប្រជុំអនឡាញ។", "Meeting Agent is recording audio from the online meeting room."));
     } catch (error) {
       setError(error instanceof Error ? error.message : t("មិនអាចចាប់ផ្ដើមថតកិច្ចប្រជុំបានទេ។", "Could not start meeting recording."));
     }
@@ -1824,7 +1824,7 @@ function LiveKitMeetingAgent({
           })
         });
         const stopJson = await readJsonResponse<{ error?: string }>(stopResponse);
-        if (!stopResponse.ok) throw new Error(stopJson.error ?? t("មិនអាចបញ្ឈប់ការថត LiveKit បានទេ។", "Could not stop LiveKit recording."));
+        if (!stopResponse.ok) throw new Error(stopJson.error ?? t("មិនអាចបញ្ឈប់ការថតបានទេ។", "Could not stop recording."));
 
         await fetch(`/api/meetings/${currentEgressRecording.meetingId}/attach-audio`, {
           method: "POST",

@@ -1,6 +1,6 @@
 "use client";
 
-import { AudioLines, BarChart3, Bot, CalendarPlus, CreditCard, FileText, History, Settings, UploadCloud, Video, Volume2 } from "lucide-react";
+import { AudioLines, BarChart3, Bot, CalendarPlus, CreditCard, FileText, History, ListTodo, Settings, UploadCloud, Video, Volume2 } from "lucide-react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/components/ui";
@@ -15,6 +15,7 @@ type NavigationLabelKey =
   | "upload"
   | "transcript"
   | "aiSummary"
+  | "tasks"
   | "history"
   | "voices"
   | "textToSpeech"
@@ -39,6 +40,7 @@ const navGroups: Array<{ labelKey: GroupLabelKey | null; items: NavItem[] }> = [
       { href: "/upload", labelKey: "upload", icon: UploadCloud },
       { href: "/transcripts", labelKey: "transcript", icon: FileText },
       { href: "/summaries", labelKey: "aiSummary", icon: Bot },
+      { href: "/tasks", labelKey: "tasks", icon: ListTodo },
       { href: "/meetings", labelKey: "history", icon: History },
       { href: "/voices", labelKey: "voices", icon: AudioLines }
     ]
@@ -68,7 +70,7 @@ export function SidebarNav() {
   }
 
   return (
-    <nav className="grid grid-cols-2 gap-2 px-4 pb-4 sm:grid-cols-4 lg:block lg:px-5">
+    <nav className="grid grid-cols-2 gap-2 px-4 pb-4 sm:grid-cols-3 lg:block lg:px-5">
       {navGroups.map((group, groupIndex) => (
         <div key={group.labelKey ?? "top"} className="col-span-full">
           {group.labelKey ? (
@@ -79,7 +81,7 @@ export function SidebarNav() {
               {labels[group.labelKey]}
             </p>
           ) : null}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:block lg:space-y-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:block lg:space-y-2">
             {group.items.map((item) => {
               const active =
                 pathname === item.href ||

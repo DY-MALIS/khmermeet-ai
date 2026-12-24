@@ -5,8 +5,11 @@ import { ErrorState } from "@/components/ui";
 import { ExportButton } from "@/components/export-button";
 import { MeetingTranscriptPanel } from "@/components/meeting-transcript-panel";
 import { MeetingSummaryAgent } from "@/components/meeting-summary-agent";
+import { SummaryDisplay } from "@/components/summary-display";
 import { MeetingAskChat } from "@/components/meeting-ask-chat";
 import { extractTasks, generateSummary, getMeetingById } from "@/lib/actions";
+import { requireUser } from "@/lib/session";
+import { getUsageQuota } from "@/lib/usage-quota";
 import { formatMeetingDuration } from "@/lib/time-format";
 import { hasUsableTranscript } from "@/lib/transcript-quality";
 import { unfinishedAudioReviewRanges } from "@/lib/transcript-progress";
@@ -50,12 +53,16 @@ export default async function MeetingDetailPage({
   const { id } = await params;
   const query = searchParams ? await searchParams : {};
   const { language, text } = await getServerUiText();
-  const meetingResult = await getMeetingById(id)
-    .then((meeting) => ({ meeting, error: "" }))
-    .catch((error) => ({
-      meeting: null,
-      error: meetingLoadErrorMessage(error, language)
-    }));
+  const [user, meetingResult] = await Promise.all([
+    requireUser(),
+    getMeetingById(id)
+      .then((meeting) => ({ meeting, error: "" }))
+      .catch((error) => ({
+        meeting: null,
+        error: meetingLoadErrorMessage(error, language)
+      }))
+  ]);
+  const remainingUploadSeconds = (await getUsageQuota(user.id)).remainingSeconds;
   const { meeting, error } = meetingResult;
 
   if (error) {
@@ -168,9 +175,18 @@ export default async function MeetingDetailPage({
           reviewRanges={reviewRanges}
           speakerNames={speakerNames}
           autoStartTranscription={query.transcribe === "1" || query.transcribe === "true"}
+          remainingUploadSeconds={remainingUploadSeconds}
         />
 
-        <section>
+        <section className="space-y-6">
+          <div className="kh-card p-5">
+            <h2 className="mb-3 text-sm font-bold uppercase tracking-wide text-leaf">{text.summaryHighlights}</h2>
+            {summaryText ? (
+              <SummaryDisplay summary={summaryText} language={language} />
+            ) : (
+              <p className="text-sm text-slate-500">{text.noSummaryYet}</p>
+            )}
+          </div>
           <MeetingSummaryAgent meetingId={meeting.id} hasTranscript={transcriptIsUsable} />
         </section>
       </div>

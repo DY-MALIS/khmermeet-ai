@@ -5,7 +5,7 @@ import {
   ListTodo, Mic, UploadCloud, Video
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { requireUser } from "@/lib/session";
+import { myMeetingOwnerWhere, myOwnerWhere, requireUser } from "@/lib/session";
 import { EmptyState } from "@/components/ui";
 import { PersonalAssistant } from "@/components/personal-assistant";
 import { getServerUiText } from "@/lib/server-ui-text";
@@ -48,8 +48,8 @@ export default async function DashboardPage() {
 async function DashboardContent({ userId, ui }: { userId: string; ui: Awaited<ReturnType<typeof getServerUiText>> }) {
   const { language, text } = ui;
   const t = (km: string, en: string) => language === "km" ? km : en;
-  const meetingWhere = { createdById: userId };
-  const taskWhere = { meeting: meetingWhere };
+  const meetingWhere = myOwnerWhere({ id: userId });
+  const taskWhere = myMeetingOwnerWhere({ id: userId });
   const today = startOfTodayInCambodia();
   const weekStart = new Date(today.getTime() - 6 * dayMs - 7 * 3_600_000);
 

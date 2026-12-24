@@ -21,6 +21,7 @@ type MeetingTranscriptPanelProps = {
   reviewRanges?: AudioReviewRange[];
   speakerNames?: string[] | null;
   autoStartTranscription?: boolean;
+  remainingUploadSeconds?: number | null;
 };
 
 function downloadTranscriptText(text: string, title: string) {
@@ -55,7 +56,8 @@ export function MeetingTranscriptPanel({
   initialLanguageMode = "km-en",
   reviewRanges = [],
   speakerNames,
-  autoStartTranscription = false
+  autoStartTranscription = false,
+  remainingUploadSeconds = null
 }: MeetingTranscriptPanelProps) {
   const t = useBilingualText();
   const [transcript, setTranscript] = useState(initialTranscript);
@@ -159,16 +161,23 @@ export function MeetingTranscriptPanel({
             )}
           </div>
           {audioUrl ? (
-            <TranscribeAudioButton
-              meetingId={meetingId}
-              hasTranscript={hasAnyTranscript}
-              hasUnfinishedTranscription={hasUnfinishedTranscription}
-              initialLanguageMode={initialLanguageMode}
-              currentTranscript={transcript === initialTranscript ? transcript : ""}
-              speakerNames={meetingSpeakerNames}
-              autoStart={autoStartTranscription}
-              onTranscribed={handleTranscribed}
-            />
+            <div className="space-y-1">
+              <TranscribeAudioButton
+                meetingId={meetingId}
+                hasTranscript={hasAnyTranscript}
+                hasUnfinishedTranscription={hasUnfinishedTranscription}
+                initialLanguageMode={initialLanguageMode}
+                currentTranscript={transcript === initialTranscript ? transcript : ""}
+                speakerNames={meetingSpeakerNames}
+                autoStart={autoStartTranscription}
+                onTranscribed={handleTranscribed}
+              />
+              {remainingUploadSeconds !== null ? (
+                <p className="text-xs text-slate-500">
+                  {t("នៅសល់", "Remaining")}: {Math.floor(remainingUploadSeconds / 60)} {t("នាទី", "min")}
+                </p>
+              ) : null}
+            </div>
           ) : null}
         </div>
       ) : null}
