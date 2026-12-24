@@ -3,6 +3,7 @@
 import { CheckCircle2, Mic, Moon, Pause, Play, RotateCcw, Square, Sun } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { useDisplayLanguage } from "@/lib/display-language";
 import { uiText } from "@/lib/ui-translations";
@@ -108,6 +109,7 @@ function defaultMeetingTitle(prefix: string) {
 }
 
 export function RecordingPanel() {
+  const router = useRouter();
   const [language] = useDisplayLanguage();
   const text = uiText[language];
   const recorder = useRef<MediaRecorder | null>(null);
@@ -985,8 +987,11 @@ export function RecordingPanel() {
       });
       const data = await readJsonResponse<{ meetingId?: string; error?: string; hint?: string }>(response);
       if (!response.ok || !data.meetingId) throw new Error(data.error ?? data.hint ?? text.saveMeetingFailed);
-      setSavedMeetingId(data.meetingId);
-      void transcribeCompleteRecording(data.meetingId);
+      const meetingId = data.meetingId;
+      setSavedMeetingId(meetingId);
+      void transcribeCompleteRecording(meetingId).then(() => {
+        router.push(`/transcripts?focus=${meetingId}`);
+      });
     } catch (error) {
       setError(error instanceof Error ? error.message : text.saveMeetingFailedRetry);
       // Saving failed before transcription ever started - transcribeCompleteRecording

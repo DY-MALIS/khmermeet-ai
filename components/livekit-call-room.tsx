@@ -15,6 +15,7 @@ import { createLocalAudioTrack, RoomEvent, Track } from "livekit-client";
 import type { LocalAudioTrack, RemoteParticipant } from "livekit-client";
 import { Bot, Camera, Copy, Download, Loader2, Mic, Moon, Phone, Save, Share2, Square, X } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/components/ui";
 import { uploadRecordingDirect } from "@/lib/client/direct-upload";
@@ -177,6 +178,8 @@ function isPlaceholderName(value: string) {
 
 export function LiveKitCallRoom({ defaultName }: { defaultName?: string } = {}) {
   const t = useBilingualText();
+  const router = useRouter();
+  const recordedMeetingIdRef = useRef("");
   const [room, setRoom] = useState("MEETING");
   const [name, setName] = useState(defaultName || "");
   const [title, setTitle] = useState("");
@@ -390,6 +393,9 @@ export function LiveKitCallRoom({ defaultName }: { defaultName?: string } = {}) 
             if (manualLeaveRef.current) {
               manualLeaveRef.current = false;
               setTokenPayload(null);
+              if (recordedMeetingIdRef.current) {
+                router.push(`/transcripts?focus=${recordedMeetingIdRef.current}`);
+              }
               return;
             }
             setError(`${t("ការហៅត្រូវបានផ្ដាច់ដោយមិនរំពឹងទុក", "Call disconnected unexpectedly")}${reason ? ` (${reason})` : ""}. ${t("សូមពិនិត្យអ៊ីនធឺណិត រួចចូលម្ដងទៀត បើសំឡេង ឬវីដេអូឈប់ដំណើរការ។", "Check your connection, then rejoin if audio or video stopped.")}`);
@@ -425,6 +431,7 @@ export function LiveKitCallRoom({ defaultName }: { defaultName?: string } = {}) 
             recordingRoom={tokenPayload.room}
             inviteToken={tokenPayload.inviteToken ?? ""}
             usageSessionId={tokenPayload.usageSessionId ?? null}
+            onRecordedMeetingChange={(meetingId) => { recordedMeetingIdRef.current = meetingId; }}
           />
         </LiveKitRoom>
         {error ? <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div> : null}
@@ -964,13 +971,15 @@ function LiveKitMeetingAgent({
   participantName,
   recordingRoom,
   inviteToken,
-  usageSessionId
+  usageSessionId,
+  onRecordedMeetingChange
 }: {
   meetingTitle: string;
   participantName: string;
   recordingRoom: string;
   inviteToken: string;
   usageSessionId: string | null;
+  onRecordedMeetingChange: (meetingId: string) => void;
 }) {
   const t = useBilingualText();
   const room = useRoomContext();
@@ -1762,6 +1771,7 @@ function LiveKitMeetingAgent({
     setError("");
     setNotice("");
     setSavedMeetingId("");
+    onRecordedMeetingChange("");
     setSavedAudioUrl("");
     try {
       // Start Web Audio while the Record click still grants audio activation.
@@ -1801,6 +1811,7 @@ function LiveKitMeetingAgent({
         .catch(() => undefined);
       await startLocalTrackRecording(data.meetingId, transcriptionLanguage, recordingStartedAt);
       setSavedMeetingId(data.meetingId);
+      onRecordedMeetingChange(data.meetingId);
       setServerRecording({ meetingId: data.meetingId, recordingStartedAt });
       setSeconds(0);
       setNotice(
@@ -1847,6 +1858,7 @@ function LiveKitMeetingAgent({
         }).catch(() => undefined);
 
         setSavedMeetingId(currentEgressRecording.meetingId);
+        onRecordedMeetingChange(currentEgressRecording.meetingId);
         setSavedAudioUrl(currentEgressRecording.storageUrl);
         setEgressRecording(null);
         setNotice(t("បានឈប់ថត និងរក្សាទុកសំឡេងរួច។ កំពុងបំលែងសំឡេងអ្នកចូលរួមម្នាក់ៗជាអត្ថបទតាមឈ្មោះ។", "Recording stopped and audio saved. Transcribing each participant by name."));
@@ -1871,6 +1883,7 @@ function LiveKitMeetingAgent({
       if (!savedMixedAudioUrl) throw new Error(t("សំឡេងមិនត្រូវបានរក្សាទុកទេ។ សូមពិនិត្យមីក្រូហ្វូន និងសិទ្ធិកម្មវិធីរុករក រួចថតម្ដងទៀត។", "Audio was not saved. Check microphone and browser permissions, then record again."));
       const duration = clampMeetingDurationSeconds(durationMs / 1000);
       setSavedMeetingId(currentRecording.meetingId);
+      onRecordedMeetingChange(currentRecording.meetingId);
       setSavedAudioUrl(savedMixedAudioUrl);
       setServerRecording(null);
       setNotice(t("បានឈប់ថត។ កំពុងប្រមូលសំឡេងអ្នកចូលរួមម្នាក់ៗ និងបំលែងជាអត្ថបទ។", "Recording stopped. Collecting each participant's audio and transcribing it."));
