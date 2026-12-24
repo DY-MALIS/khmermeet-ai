@@ -1507,12 +1507,22 @@ function LiveKitMeetingAgent({
     return 1 + room.remoteParticipants.size;
   }
 
+  // Every participant already gets a fallback name the moment they join
+  // (see the ParticipantConnected handler above), so by the time someone
+  // clicks Record, getCurrentSpeakerNames() usually already satisfies
+  // participantCount() - sleeping a fixed 1800ms here regardless added
+  // that delay to the start of every single recording for no reason. Poll
+  // instead and resolve the moment names are ready, only falling back to
+  // the full wait for the rare case of someone joining at that exact instant.
   async function requestParticipantNames() {
     const request: LiveRecordingSignal = { type: "khmermeet-participant-name-request" };
     await room.localParticipant
       .publishData(new TextEncoder().encode(JSON.stringify(request)), { reliable: true })
       .catch(() => undefined);
-    await new Promise((resolve) => window.setTimeout(resolve, 1800));
+    const deadline = Date.now() + 1800;
+    while (getCurrentSpeakerNames().length < participantCount() && Date.now() < deadline) {
+      await new Promise((resolve) => window.setTimeout(resolve, 150));
+    }
     return getCurrentSpeakerNames();
   }
 
@@ -1850,8 +1860,14 @@ function LiveKitMeetingAgent({
       await room.localParticipant
         .publishData(new TextEncoder().encode(JSON.stringify(stopSignal)), { reliable: true })
         .catch(() => undefined);
-      const localTrack = await stopLocalTrackRecording(false);
-      const savedMixedAudioUrl = await stopServerMixedBackup(currentRecording.meetingId, transcriptionLanguage, durationMs);
+      // These two uploads are independent (separate recorders, separate
+      // blobs, separate API calls) - running them in parallel instead of
+      // one after the other roughly halves how long Stop stays blocked
+      // waiting for both to finish.
+      const [localTrack, savedMixedAudioUrl] = await Promise.all([
+        stopLocalTrackRecording(false),
+        stopServerMixedBackup(currentRecording.meetingId, transcriptionLanguage, durationMs)
+      ]);
       if (!savedMixedAudioUrl) throw new Error(t("សំឡេងមិនត្រូវបានរក្សាទុកទេ។ សូមពិនិត្យមីក្រូហ្វូន និងសិទ្ធិកម្មវិធីរុករក រួចថតម្ដងទៀត។", "Audio was not saved. Check microphone and browser permissions, then record again."));
       const duration = clampMeetingDurationSeconds(durationMs / 1000);
       setSavedMeetingId(currentRecording.meetingId);
