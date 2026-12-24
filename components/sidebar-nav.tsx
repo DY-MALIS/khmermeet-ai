@@ -1,6 +1,6 @@
 "use client";
 
-import { AudioLines, BarChart3, Bot, CalendarPlus, CreditCard, FileText, History, ListTodo, Settings, UploadCloud, Video, Volume2 } from "lucide-react";
+import { AudioLines, BarChart3, Bot, CalendarPlus, CreditCard, FileText, History, Settings, UploadCloud, Video, Volume2 } from "lucide-react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/components/ui";
@@ -15,7 +15,6 @@ type NavigationLabelKey =
   | "upload"
   | "transcript"
   | "aiSummary"
-  | "tasks"
   | "history"
   | "voices"
   | "textToSpeech"
@@ -40,7 +39,6 @@ const navGroups: Array<{ labelKey: GroupLabelKey | null; items: NavItem[] }> = [
       { href: "/upload", labelKey: "upload", icon: UploadCloud },
       { href: "/transcripts", labelKey: "transcript", icon: FileText },
       { href: "/summaries", labelKey: "aiSummary", icon: Bot },
-      { href: "/tasks", labelKey: "tasks", icon: ListTodo },
       { href: "/meetings", labelKey: "history", icon: History },
       { href: "/voices", labelKey: "voices", icon: AudioLines }
     ]
