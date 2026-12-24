@@ -2,21 +2,21 @@
 
 import { useState } from "react";
 import { Loader2, Languages } from "lucide-react";
+import Link from "next/link";
 import { AnalyzeInWorkspaceButton } from "@/components/analyze-in-workspace-button";
 import { useBilingualText } from "@/lib/display-language";
 import { readJsonResponse } from "@/lib/read-json-response";
 
 type LanguageMode = "km" | "en";
 
-// Lets someone translate a transcript right from the Transcripts list - the
-// meeting title still links to the full meeting page for everything else
-// (re-transcribing, summary, tasks), but translating shouldn't force that
-// trip: this stays on the page the person is already reading.
+// Keep translation and the full text in the Transcripts list. Meeting details
+// are reached through an explicitly labeled action below the transcript.
 export function TranscriptCardBody({ meetingId, initialTranscript }: { meetingId: string; initialTranscript: string }) {
   const t = useBilingualText();
   const [transcript, setTranscript] = useState(initialTranscript);
   const [languageMode, setLanguageMode] = useState<LanguageMode>("km");
   const [translating, setTranslating] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState("");
 
   async function translate() {
@@ -33,6 +33,7 @@ export function TranscriptCardBody({ meetingId, initialTranscript }: { meetingId
         throw new Error(result.error ?? t("មិនអាចបកប្រែអត្ថបទបានទេ។", "Could not translate the transcript."));
       }
       setTranscript(result.transcript);
+      setExpanded(true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("មិនអាចបកប្រែអត្ថបទបានទេ។", "Could not translate the transcript."));
     } finally {
@@ -42,7 +43,7 @@ export function TranscriptCardBody({ meetingId, initialTranscript }: { meetingId
 
   return (
     <div className="space-y-3">
-      <p className="line-clamp-6 whitespace-pre-wrap text-sm leading-7 text-slate-700">{transcript}</p>
+      <p className={`transcript-preview whitespace-pre-wrap text-sm leading-7 text-slate-700${expanded ? "" : " line-clamp-6"}`}>{transcript}</p>
       <div className="flex flex-wrap items-center gap-2">
         <select
           className="kh-input w-auto py-1.5 text-sm"
@@ -59,6 +60,9 @@ export function TranscriptCardBody({ meetingId, initialTranscript }: { meetingId
           {translating ? t("កំពុងបកប្រែ...", "Translating...") : t("បកប្រែ", "Translate")}
         </button>
         <AnalyzeInWorkspaceButton transcript={transcript} />
+        <Link className="kh-button-secondary" href={`/meetings/${meetingId}`}>
+          {t("បើកព័ត៌មានលម្អិតការប្រជុំ", "Open meeting details")}
+        </Link>
       </div>
       {error ? <p role="alert" className="text-sm text-red-600">{error}</p> : null}
     </div>

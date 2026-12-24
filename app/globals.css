@@ -89,6 +89,16 @@ textarea.kh-input {
   @apply inline-flex items-center rounded-full px-2.5 py-1 text-sm font-semibold;
 }
 
+.transcript-card:target {
+  @apply ring-2 ring-leaf/60;
+}
+
+.transcript-card:target .transcript-preview {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+}
+
 @keyframes kh-progress-indeterminate {
   0% { transform: translateX(-60%) scaleX(0.4); }
   50% { transform: translateX(30%) scaleX(0.6); }

@@ -90,7 +90,8 @@ export default async function TranscriptsPage({
             const isFocused = meeting.id === focusMeetingId;
             return (
               <article
-                className={`kh-card p-5${isFocused ? " ring-2 ring-leaf/60" : ""}`}
+                id={`transcript-${meeting.id}`}
+                className={`transcript-card kh-card scroll-mt-4 p-5${isFocused ? " ring-2 ring-leaf/60" : ""}`}
                 key={meeting.id}
               >
                 <div className="mb-4 flex items-start gap-3">
@@ -98,9 +99,9 @@ export default async function TranscriptsPage({
                     {usableTranscript ? <FileText className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <Link href={`/meetings/${meeting.id}`} className="text-lg font-bold text-ink hover:text-leaf">
+                    <a href={`#transcript-${meeting.id}`} className="text-lg font-bold text-ink hover:text-leaf">
                       {meeting.title}
-                    </Link>
+                    </a>
                     <p className="text-sm text-slate-500">
                       {meeting.updatedAt.toLocaleString()} · {formatMeetingDuration(meeting.duration)}
                     </p>
