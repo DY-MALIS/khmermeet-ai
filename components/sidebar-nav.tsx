@@ -1,6 +1,6 @@
 "use client";
 
-import { AudioLines, BarChart3, Bot, CalendarPlus, CreditCard, FileText, History, Settings, UploadCloud, Video, Volume2 } from "lucide-react";
+import { BarChart3, Bot, CalendarPlus, CreditCard, FileText, History, Settings, UploadCloud, Video, Volume2 } from "lucide-react";
 import type { MouseEvent } from "react";
 import { usePathname } from "next/navigation";
 import { cn } from "@/components/ui";
@@ -39,8 +39,7 @@ const navGroups: Array<{ labelKey: GroupLabelKey | null; items: NavItem[] }> = [
       { href: "/upload", labelKey: "upload", icon: UploadCloud },
       { href: "/transcripts", labelKey: "transcript", icon: FileText },
       { href: "/summaries", labelKey: "aiSummary", icon: Bot },
-      { href: "/meetings", labelKey: "history", icon: History },
-      { href: "/voices", labelKey: "voices", icon: AudioLines }
+      { href: "/meetings", labelKey: "history", icon: History }
     ]
   },
   {
