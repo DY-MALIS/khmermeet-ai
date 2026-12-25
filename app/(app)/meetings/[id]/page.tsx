@@ -1,9 +1,9 @@
-import { redirect } from "next/navigation";
+import { MeetingWorkspace } from "@/components/meeting-workspace";
 
-// The meeting workspace (transcript, summary, Ask Meeting, export) now lives
-// under /transcripts, not History - old links and bookmarks to this URL still
-// need to land somewhere, so this just forwards them.
-export default async function MeetingDetailRedirect({
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
+export default async function MeetingDetailPage({
   params,
   searchParams
 }: {
@@ -12,6 +12,5 @@ export default async function MeetingDetailRedirect({
 }) {
   const { id } = await params;
   const query = searchParams ? await searchParams : {};
-  const suffix = query.transcribe ? `?transcribe=${encodeURIComponent(query.transcribe)}` : "";
-  redirect(`/transcripts/${id}${suffix}`);
+  return <MeetingWorkspace id={id} query={query} />;
 }
