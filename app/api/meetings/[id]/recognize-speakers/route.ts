@@ -53,7 +53,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       data: { transcript, speakerNames: [...new Set([...meeting.speakerNames, ...matches.values()])] }
     });
     if (!updated.count) return NextResponse.json({ transcript: meeting.transcript, matched: 0 });
-    revalidatePath(`/meetings/${id}`);
+    revalidatePath(`/transcripts/${id}`);
     revalidatePath("/transcripts");
     return NextResponse.json({ transcript, matched: matches.size });
   } catch (error) {

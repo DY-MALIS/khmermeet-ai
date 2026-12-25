@@ -114,7 +114,7 @@ export async function POST(request: Request) {
     revalidatePath("/meetings");
     revalidatePath("/transcripts");
     revalidatePath("/summaries");
-    revalidatePath(`/meetings/${meeting.id}`);
+    revalidatePath(`/transcripts/${meeting.id}`);
 
     return NextResponse.json({ meetingId: meeting.id, summaryGenerated, tasksCreated, aiError: aiError || null });
   } catch (error) {

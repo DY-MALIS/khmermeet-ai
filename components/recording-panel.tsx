@@ -1509,7 +1509,7 @@ export function RecordingPanel() {
           ) : savedMeetingId ? (
             <p className="flex items-center gap-2 text-sm text-leaf">
               <CheckCircle2 className="h-4 w-4" />
-              {text.savedDone} <Link className="font-semibold underline" href={`/meetings/${savedMeetingId}`}>{text.viewMeeting}</Link>
+              {text.savedDone} <Link className="font-semibold underline" href={`/transcripts/${savedMeetingId}`}>{text.viewMeeting}</Link>
             </p>
           ) : null}
           {transcriptionProgress ? <p className="text-sm text-slate-500">{transcriptionProgress}</p> : null}

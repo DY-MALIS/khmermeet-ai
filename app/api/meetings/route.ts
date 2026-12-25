@@ -21,7 +21,7 @@ function revalidateMeetingViews(meetingId: string) {
   revalidatePath("/meetings/new");
   revalidatePath("/transcripts");
   revalidatePath("/summaries");
-  revalidatePath(`/meetings/${meetingId}`);
+  revalidatePath(`/transcripts/${meetingId}`);
 }
 
 export async function POST(request: Request) {

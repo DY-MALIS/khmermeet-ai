@@ -67,7 +67,7 @@ async function SavedRecordings({ user, text }: { user: Awaited<ReturnType<typeof
               <article className="rounded-lg border border-slate-100 bg-slate-50/70 p-4 transition hover:border-slate-200 hover:bg-white hover:shadow-sm" key={meeting.id}>
                 <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                   <div className="min-w-0 flex-1">
-                    <Link className="font-bold text-ink hover:text-leaf" href={`/meetings/${meeting.id}`}>
+                    <Link className="font-bold text-ink hover:text-leaf" href={`/transcripts/${meeting.id}`}>
                       {meeting.title}
                     </Link>
                     <p className="mt-1 text-xs text-slate-500">

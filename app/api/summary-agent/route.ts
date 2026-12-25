@@ -163,7 +163,7 @@ export async function POST(request: Request) {
         where: { id: meeting.id },
         data: { summary: answer.trim(), status: "summarized" }
       });
-      revalidatePath(`/meetings/${meeting.id}`);
+      revalidatePath(`/transcripts/${meeting.id}`);
       revalidatePath("/summaries");
       updatedSummary = true;
     }

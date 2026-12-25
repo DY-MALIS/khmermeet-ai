@@ -2175,7 +2175,7 @@ function LiveKitMeetingAgent({
               {t("ឈប់ថត និងរក្សាទុក", "Stop and save")}
             </button>
           )}
-          {savedMeetingId ? <Link className="kh-button-secondary" href={`/meetings/${savedMeetingId}`}>{t("បើកកំណត់ត្រា", "Open record")}</Link> : null}
+          {savedMeetingId ? <Link className="kh-button-secondary" href={`/transcripts/${savedMeetingId}`}>{t("បើកកំណត់ត្រា", "Open record")}</Link> : null}
         </div>
       </div>
       {notice ? <div className="mt-4 rounded-lg bg-leaf/10 p-3 text-sm text-leaf">{notice}</div> : null}
@@ -2205,7 +2205,7 @@ function LiveKitMeetingAgent({
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Link className="kh-button-primary" href={`/meetings/${savedMeetingId}`}>{t("បើកប្រជុំដែលបានរក្សាទុក", "Open saved meeting")}</Link>
+              <Link className="kh-button-primary" href={`/transcripts/${savedMeetingId}`}>{t("បើកប្រជុំដែលបានរក្សាទុក", "Open saved meeting")}</Link>
               <Link className="kh-button-secondary" href="/meetings/new">{t("ការថតដែលបានរក្សាទុក", "Saved recordings")}</Link>
               <Link className="kh-button-secondary" href="/meetings">{t("ប្រវត្តិ", "History")}</Link>
             </div>

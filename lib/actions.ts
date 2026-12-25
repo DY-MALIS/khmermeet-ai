@@ -21,7 +21,7 @@ function revalidateMeetingViews(meetingId?: string) {
   revalidatePath("/meetings/new");
   revalidatePath("/transcripts");
   revalidatePath("/summaries");
-  if (meetingId) revalidatePath(`/meetings/${meetingId}`);
+  if (meetingId) revalidatePath(`/transcripts/${meetingId}`);
 }
 
 export async function getMeetingById(id: string) {

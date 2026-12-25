@@ -99,9 +99,9 @@ export default async function TranscriptsPage({
                     {usableTranscript ? <FileText className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <a href={`#transcript-${meeting.id}`} className="text-lg font-bold text-ink hover:text-leaf">
+                    <Link href={`/transcripts/${meeting.id}`} className="text-lg font-bold text-ink hover:text-leaf">
                       {meeting.title}
-                    </a>
+                    </Link>
                     <p className="text-sm text-slate-500">
                       {meeting.updatedAt.toLocaleString()} · {formatMeetingDuration(meeting.duration)}
                     </p>
@@ -143,7 +143,7 @@ export default async function TranscriptsPage({
                         autoStart={isFocused && autoTranscribeFocused}
                       />
                     ) : null}
-                    <Link className="kh-button-secondary inline-flex" href={`/meetings/${meeting.id}`}>
+                    <Link className="kh-button-secondary inline-flex" href={`/transcripts/${meeting.id}`}>
                       {language === "km" ? "បើកកិច្ចប្រជុំ" : "Open meeting"}
                     </Link>
                   </div>

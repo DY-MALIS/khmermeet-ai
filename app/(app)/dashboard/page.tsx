@@ -182,7 +182,7 @@ async function DashboardContent({ userId, ui }: { userId: string; ui: Awaited<Re
               {data.recentMeetings.length ? (
                 <div className="divide-y divide-slate-100">
                   {data.recentMeetings.map((meeting) => (
-                    <Link key={meeting.id} href={`/meetings/${meeting.id}`} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0 hover:text-[#087862]">
+                    <Link key={meeting.id} href={`/transcripts/${meeting.id}`} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0 hover:text-[#087862]">
                       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-[#087862]"><FileText className="h-5 w-5" /></span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-semibold text-ink">{meeting.title}</span>
@@ -201,7 +201,7 @@ async function DashboardContent({ userId, ui }: { userId: string; ui: Awaited<Re
                   {data.nextTasks.map((task) => {
                     const overdue = Boolean(task.deadline && task.deadline < today);
                     return (
-                      <Link key={task.id} href={`/meetings/${task.meeting.id}`} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                      <Link key={task.id} href={`/transcripts/${task.meeting.id}`} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
                         <span className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl ${overdue ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-[#087862]"}`}><CheckCircle2 className="h-4 w-4" /></span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-semibold text-ink">{task.title}</span>
@@ -220,7 +220,7 @@ async function DashboardContent({ userId, ui }: { userId: string; ui: Awaited<Re
             {data.recentAudio.length ? (
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 {data.recentAudio.map((meeting) => (
-                  <Link key={meeting.id} href={`/meetings/${meeting.id}`} className="rounded-xl border border-slate-100 bg-slate-50 p-4 transition hover:border-emerald-300 hover:bg-white">
+                  <Link key={meeting.id} href={`/transcripts/${meeting.id}`} className="rounded-xl border border-slate-100 bg-slate-50 p-4 transition hover:border-emerald-300 hover:bg-white">
                     <FileAudio2 className="h-5 w-5 text-[#087862]" />
                     <p className="mt-3 truncate font-semibold text-ink">{meeting.title}</p>
                     <p className="mt-1 text-xs text-slate-500">{dateFormat(meeting.createdAt)} · {formatMeetingDuration(meeting.duration)}</p>

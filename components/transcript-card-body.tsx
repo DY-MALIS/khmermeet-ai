@@ -9,8 +9,9 @@ import { readJsonResponse } from "@/lib/read-json-response";
 
 type LanguageMode = "km" | "en";
 
-// Keep translation and the full text in the Transcripts list. Meeting details
-// are reached through an explicitly labeled action below the transcript.
+// Keep translation in the Transcripts list without navigating away. The full
+// workspace (summary, Ask Meeting, export) is reached through an explicitly
+// labeled action below the transcript.
 export function TranscriptCardBody({ meetingId, initialTranscript }: { meetingId: string; initialTranscript: string }) {
   const t = useBilingualText();
   const [transcript, setTranscript] = useState(initialTranscript);
@@ -43,7 +44,7 @@ export function TranscriptCardBody({ meetingId, initialTranscript }: { meetingId
 
   return (
     <div className="space-y-3">
-      <p className={`transcript-preview whitespace-pre-wrap text-sm leading-7 text-slate-700${expanded ? "" : " line-clamp-6"}`}>{transcript}</p>
+      <p className={`whitespace-pre-wrap text-sm leading-7 text-slate-700${expanded ? "" : " line-clamp-6"}`}>{transcript}</p>
       <div className="flex flex-wrap items-center gap-2">
         <select
           className="kh-input w-auto py-1.5 text-sm"
@@ -60,7 +61,7 @@ export function TranscriptCardBody({ meetingId, initialTranscript }: { meetingId
           {translating ? t("កំពុងបកប្រែ...", "Translating...") : t("បកប្រែ", "Translate")}
         </button>
         <AnalyzeInWorkspaceButton transcript={transcript} />
-        <Link className="kh-button-secondary" href={`/meetings/${meetingId}`}>
+        <Link className="kh-button-secondary" href={`/transcripts/${meetingId}`}>
           {t("បើកព័ត៌មានលម្អិតការប្រជុំ", "Open meeting details")}
         </Link>
       </div>

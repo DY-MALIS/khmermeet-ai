@@ -54,7 +54,7 @@ export default async function SummariesPage() {
                     <Bot className="h-5 w-5" />
                   </span>
                   <div>
-                    <Link href={`/meetings/${meeting.id}`} className="text-lg font-bold text-ink hover:text-leaf">
+                    <Link href={`/transcripts/${meeting.id}`} className="text-lg font-bold text-ink hover:text-leaf">
                       {meeting.title}
                     </Link>
                     <p className="text-sm text-slate-500">{meeting.updatedAt.toLocaleString()}</p>

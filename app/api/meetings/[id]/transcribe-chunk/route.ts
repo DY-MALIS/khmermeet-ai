@@ -56,7 +56,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     revalidatePath("/transcripts");
     revalidatePath("/summaries");
     revalidatePath("/dashboard");
-    revalidatePath(`/meetings/${id}`);
+    revalidatePath(`/transcripts/${id}`);
 
     return NextResponse.json({ transcript, index });
   } catch (error) {

@@ -67,7 +67,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       translatingFinalTranscript = true;
       const transcript = await refineSavedTranscript(meeting.transcript as string, languageMode, meeting.speakerNames, 55000);
       await prisma.meeting.update({ where: { id }, data: { transcript, language: languageMode, summary: null } });
-      revalidatePath(`/meetings/${id}`);
+      revalidatePath(`/transcripts/${id}`);
       revalidatePath("/transcripts");
       revalidatePath("/summaries");
       return NextResponse.json({ transcript });
@@ -358,7 +358,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     revalidatePath("/transcripts");
     revalidatePath("/summaries");
     revalidatePath("/dashboard");
-    revalidatePath(`/meetings/${id}`);
+    revalidatePath(`/transcripts/${id}`);
 
     if (skippedPendingSegments) {
       return NextResponse.json({
@@ -418,7 +418,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           where: { id: authorizedMeetingId },
           data: { transcript, language: requestedTranslationMode ?? undefined, summary: null, status: "transcribed" }
         }).catch(() => undefined);
-        revalidatePath(`/meetings/${authorizedMeetingId}`);
+        revalidatePath(`/transcripts/${authorizedMeetingId}`);
         revalidatePath("/transcripts");
         return NextResponse.json({
           ...progress,
