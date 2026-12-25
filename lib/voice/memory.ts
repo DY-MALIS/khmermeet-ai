@@ -58,9 +58,23 @@ export async function learnVoiceFromRecording(input: {
   source: "call" | "intro" | "named";
   sourceKey: string;
 }): Promise<LearnResult> {
-  const name = input.name.trim();
   const { bytes } = await loadStoredAudioBytes(input.audioUrl);
-  const speech = speechOnly(await decodeToPcm16k(bytes, DECODE_SECONDS));
+  return learnVoiceFromBytes({ ...input, bytes });
+}
+
+// Same as learnVoiceFromRecording, for a caller that already has the audio
+// decoded in memory (e.g. one egress segment just downloaded for
+// transcription) - skips the redundant round-trip through storage.
+export async function learnVoiceFromBytes(input: {
+  ownerId: string;
+  name: string;
+  bytes: Buffer;
+  meetingId: string | null;
+  source: "call" | "intro" | "named";
+  sourceKey: string;
+}): Promise<LearnResult> {
+  const name = input.name.trim();
+  const speech = speechOnly(await decodeToPcm16k(input.bytes, DECODE_SECONDS));
   const seconds = speechSeconds(speech);
   if (seconds < MIN_SPEECH_SECONDS) return { learned: false, reason: "not-enough-speech", detail: `${seconds.toFixed(1)}s` };
 
