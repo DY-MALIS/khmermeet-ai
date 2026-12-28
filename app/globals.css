@@ -42,6 +42,14 @@ select {
   @apply rounded-2xl border border-[#d7e9df] bg-white shadow-lg shadow-[#073f39]/5;
 }
 
+.transcript-grid:has(.translation-focus) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.transcript-grid:has(.translation-focus) > .transcript-card:not(:has(.translation-focus)) {
+  display: none;
+}
+
 .kh-input {
   @apply w-full rounded-xl border border-leaf/15 bg-white/85 px-3 py-2 text-base text-ink caret-leaf outline-none transition placeholder:text-slate-400 hover:border-leaf/40 focus:border-leaf focus:ring-4 focus:ring-leaf/10;
 }

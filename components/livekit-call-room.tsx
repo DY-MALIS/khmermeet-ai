@@ -61,7 +61,7 @@ function readMeetingParams(): MeetingParams {
   const savedRoom = localStorage.getItem("khmermeet-meeting-room")?.trim().toUpperCase() ?? "";
   const savedTitle = localStorage.getItem("khmermeet-meeting-title")?.trim() ?? "";
   return {
-    hasInviteRoom: Boolean(inviteRoom),
+    hasInviteRoom: Boolean(inviteRoom && params.get("invite")),
     room: inviteRoom || savedRoom || createRoomCode(),
     title: inviteTitle || savedTitle
   };
@@ -190,6 +190,8 @@ export function LiveKitCallRoom({ defaultName }: { defaultName?: string } = {}) 
   const [callMedia, setCallMedia] = useState({ audio: true, video: true });
   const [tokenPayload, setTokenPayload] = useState<TokenPayload | null>(null);
   const [joining, setJoining] = useState(false);
+  const [waitingForHost, setWaitingForHost] = useState(false);
+  const [hostReady, setHostReady] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [nameMissing, setNameMissing] = useState(false);
@@ -241,6 +243,39 @@ export function LiveKitCallRoom({ defaultName }: { defaultName?: string } = {}) 
   }, [paramsReady, room]);
 
   useEffect(() => {
+    if (!waitingForHost) return;
+    let active = true;
+    let checking = false;
+    async function checkHost() {
+      if (checking) return;
+      checking = true;
+      try {
+        const params = new URLSearchParams({ room, invite: readInviteToken() });
+        const response = await fetch(`/api/livekit-room-status?${params}`, { cache: "no-store" });
+        const data = await readJsonResponse<{ hostReady?: boolean; error?: string }>(response);
+        if (!response.ok) throw new Error(extractApiError(data, "Could not check the meeting room."));
+        if (active && data.hostReady) {
+          setHostReady(true);
+          setWaitingForHost(false);
+        }
+      } catch (cause) {
+        if (active) {
+          setError(cause instanceof Error ? cause.message : t("មិនអាចពិនិត្យបន្ទប់ប្រជុំបានទេ។", "Could not check the meeting room."));
+          setWaitingForHost(false);
+        }
+      } finally {
+        checking = false;
+      }
+    }
+    void checkHost();
+    const timer = window.setInterval(() => { void checkHost(); }, 5000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [waitingForHost, room, t]);
+
+  useEffect(() => {
     if (!tokenPayload) return;
     sessionStorage.setItem("khmermeet-active-call", "true");
 
@@ -275,12 +310,28 @@ export function LiveKitCallRoom({ defaultName }: { defaultName?: string } = {}) 
     return title.trim() || `${t("ប្រជុំវីដេអូ", "Video call")} ${room}`;
   }
 
-  function inviteLink(nextRoom = room) {
+  function inviteLink(nextRoom = room, inviteToken = tokenPayload?.inviteToken || readInviteToken()) {
     const url = new URL(`${window.location.origin}/meetings/call`);
     url.searchParams.set("room", nextRoom);
     if (title.trim()) url.searchParams.set("title", title.trim());
-    if (tokenPayload?.inviteToken) url.searchParams.set("invite", tokenPayload.inviteToken);
+    if (inviteToken) url.searchParams.set("invite", inviteToken);
     return url.toString();
+  }
+
+  async function readyInviteLink() {
+    const existingToken = tokenPayload?.inviteToken || readInviteToken();
+    if (existingToken) return inviteLink(room, existingToken);
+
+    const response = await fetch("/api/livekit-invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ room })
+    });
+    const data = await readJsonResponse<{ inviteToken?: string; error?: string }>(response);
+    if (!response.ok || !data.inviteToken) {
+      throw new Error(extractApiError(data, "Could not create invite link."));
+    }
+    return inviteLink(room, data.inviteToken);
   }
 
   async function joinRoom() {
@@ -319,14 +370,20 @@ export function LiveKitCallRoom({ defaultName }: { defaultName?: string } = {}) 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ room: roomToJoin, name: participantName, inviteToken: readInviteToken() })
       });
-      const data = await readJsonResponse<TokenPayload & { error?: string }>(response);
+      const data = await readJsonResponse<TokenPayload & { error?: string; code?: string }>(response);
+      if (response.status === 409 && data.code === "HOST_NOT_READY") {
+        setHostReady(false);
+        setWaitingForHost(true);
+        return;
+      }
       if (!response.ok) throw new Error(extractApiError(data, t("សំណើមិនជោគជ័យ។", "Request failed.")));
+      setWaitingForHost(false);
       setCameraOn(nextCameraOn);
       setMicrophoneOn(nextMicrophoneOn);
       setCallMedia({ audio: nextMicrophoneOn, video: nextCameraOn });
       setTokenPayload(data);
       if (notices.length) setNotice(notices.join(" "));
-      window.history.replaceState(null, "", inviteLink(data.room));
+      window.history.replaceState(null, "", inviteLink(data.room, data.inviteToken));
     } catch (error) {
       setError(error instanceof Error ? error.message : t("មិនអាចចូលប្រជុំវីដេអូ HD បានទេ។", "Could not join the HD video call."));
     } finally {
@@ -335,13 +392,35 @@ export function LiveKitCallRoom({ defaultName }: { defaultName?: string } = {}) 
   }
 
   async function copyInvite() {
-    const url = inviteLink();
-    await navigator.clipboard?.writeText(url).catch(() => undefined);
-    setNotice(t("បានចម្លងតំណអញ្ជើញ។ អ្នកចូលរួមអាចវាយឈ្មោះ រួចចូលរួមបាន។", "Invite link copied. Participants can enter their names and join."));
+    try {
+      if (navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
+        const link = readyInviteLink();
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            "text/plain": link.then((url) => new Blob([url], { type: "text/plain" }))
+          })
+        ]);
+      } else {
+        const url = await readyInviteLink();
+        if (!navigator.clipboard?.writeText) throw new Error(t("មិនអាចចម្លងតំណបានទេ។", "Could not copy the link."));
+        await navigator.clipboard.writeText(url);
+      }
+      setError("");
+      setNotice(t("បានចម្លងតំណអញ្ជើញ។ អ្នកចូលរួមអាចវាយឈ្មោះ រួចចូលរួមបាន។", "Invite link copied. Participants can enter their names and join."));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("មិនអាចបង្កើតតំណអញ្ជើញបានទេ។", "Could not create invite link."));
+    }
   }
 
   async function shareInvite() {
-    const url = inviteLink();
+    let url: string;
+    try {
+      url = await readyInviteLink();
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("មិនអាចបង្កើតតំណអញ្ជើញបានទេ។", "Could not create invite link."));
+      return;
+    }
     if (navigator.share) {
       await navigator.share({
         title: meetingTitle(),
@@ -474,16 +553,15 @@ export function LiveKitCallRoom({ defaultName }: { defaultName?: string } = {}) 
               <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-semibold text-slate-600">{room}</div>
             </div>
           ) : (
-            <label className="space-y-1">
-              <span className="text-sm font-semibold text-slate-600">{t("លេខកូដបន្ទប់", "Room code")}</span>
-              <div className="flex gap-2">
-                <input className="kh-input min-w-0 uppercase" value={room} onChange={(event) => setRoom(event.target.value.toUpperCase())} />
-                <button className="kh-button-secondary shrink-0 px-3" type="button" onClick={copyInvite} title={t("ចម្លងតំណអញ្ជើញ", "Copy invite link")}>
-                  <Copy className="h-4 w-4" />
-                </button>
-              </div>
-              <p className="text-xs text-slate-500">{t("អ្នកបង្កើតប្រជុំបំពេញចំណងជើង និងលេខកូដបន្ទប់ជាមុន។ តំណអញ្ជើញនឹងមានព័ត៌មានទាំងនេះ។", "The host enters the title and room code first. The invite link includes both.")}</p>
-            </label>
+            <div className="space-y-2">
+              <label htmlFor="waiting-room-code" className="text-sm font-semibold text-slate-600">{t("លេខកូដបន្ទប់", "Room code")}</label>
+              <input id="waiting-room-code" className="kh-input min-w-0 uppercase" value={room} onChange={(event) => setRoom(event.target.value.toUpperCase())} />
+              <button className="kh-button-secondary w-full" type="button" onClick={copyInvite} disabled={!paramsReady || joining}>
+                <Copy className="h-4 w-4" />
+                {t("បង្កើត និងចម្លងលីងបន្ទប់រង់ចាំ", "Create and copy waiting-room link")}
+              </button>
+              <p className="text-xs text-slate-500">{t("អ្នកអាចចម្លងតំណអញ្ជើញផ្ញើមុនបាន។ អ្នកទទួលតំណនឹងរង់ចាំរហូតដល់អ្នកចូលបន្ទប់ប្រជុំ។ តំណមានសុពលភាពមួយសប្ដាហ៍មុនប្រជុំ។", "Copy and share the invite link in advance. Guests wait until you join the room. The link can be shared up to a week before the call.")}</p>
+            </div>
           )}
           <label className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700">
             <input checked={cameraOn} onChange={(event) => setCameraOn(event.target.checked)} type="checkbox" />
@@ -496,11 +574,22 @@ export function LiveKitCallRoom({ defaultName }: { defaultName?: string } = {}) 
             {t("បើកមីក្រូហ្វូនពេលចូល", "Turn on microphone when joining")}
           </label>
         </div>
-        <button className="kh-button-primary w-full lg:w-auto" type="button" onClick={joinRoom} disabled={joining || !paramsReady}>
+        <button className="kh-button-primary w-full lg:w-auto" type="button" onClick={joinRoom} disabled={joining || waitingForHost || !paramsReady}>
           {joining ? <Loader2 className="h-4 w-4 animate-spin" /> : <Phone className="h-4 w-4" />}
-          {paramsReady ? t("ចូលប្រជុំវីដេអូ HD", "Join HD Video Call") : t("កំពុងរៀបចំការហៅ...", "Preparing call...")}
+          {waitingForHost
+            ? t("កំពុងរង់ចាំអ្នកបង្កើតប្រជុំ...", "Waiting for the host...")
+            : hostReady
+              ? t("អ្នកបង្កើតបានចូលហើយ — ចូលប្រជុំ", "Host is here — join call")
+              : paramsReady ? t("ចូលប្រជុំវីដេអូ HD", "Join HD Video Call") : t("កំពុងរៀបចំការហៅ...", "Preparing call...")}
         </button>
       </div>
+      {waitingForHost ? (
+        <div className="kh-card flex flex-wrap items-center gap-3 border-leaf/20 bg-leaf/5 p-4" role="status">
+          <Loader2 className="h-5 w-5 animate-spin text-leaf" />
+          <p className="flex-1 text-sm text-ink">{t("លីងរបស់អ្នកត្រឹមត្រូវ។ បន្ទប់ប្រជុំនឹងរួចរាល់ពេលអ្នកបង្កើតចូល។ ទំព័រនេះពិនិត្យដោយស្វ័យប្រវត្តិ។", "Your invite link is valid. The room opens when the host joins. This page checks automatically.")}</p>
+          <button type="button" className="kh-button-secondary" onClick={() => setWaitingForHost(false)}>{t("បញ្ឈប់ការរង់ចាំ", "Stop waiting")}</button>
+        </div>
+      ) : null}
       <div className="rounded-lg border border-sky/20 bg-sky/10 p-4 text-sm leading-7 text-ink">
         {t("ប្រជុំអនឡាញគាំទ្រសំឡេង និងវីដេអូជាក្រុម ការចែករំលែកអេក្រង់ និងការជជែក។ សម្រាប់ក្រុមធំ សូមប្រើសំឡេងជាចម្បង ហើយបើកកាមេរ៉ាតែពេលត្រូវនិយាយ ឬបង្ហាញ។ ប្រសិនបើគ្មានកាមេរ៉ា អ្នកអាចចូលដោយបិទវា។ បើកកាមេរ៉ាមិនបាន សូមពិនិត្យសិទ្ធិកាមេរ៉ាក្នុងកម្មវិធីរុករក។", "Online meetings support group audio and video, screen sharing, and chat. For large calls, use audio first and turn on cameras only when speaking or presenting. You can join without a camera. If a camera does not work, check your browser permissions.")}
       </div>

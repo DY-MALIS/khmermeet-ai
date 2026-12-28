@@ -83,6 +83,17 @@ export async function countLiveKitParticipants(room: string) {
   }
 }
 
+export async function hasLiveKitHost(room: string) {
+  try {
+    const participants = await roomServiceClient().listParticipants(room);
+    // Older host identities had no role prefix. New invitees use guest-.
+    return participants.some((participant) => !participant.identity.startsWith("guest-"));
+  } catch {
+    // LiveKit has not created the room before its first participant joins.
+    return false;
+  }
+}
+
 function egressS3Upload() {
   const accessKey = requiredEnv("LIVEKIT_EGRESS_S3_ACCESS_KEY");
   const secret = requiredEnv("LIVEKIT_EGRESS_S3_SECRET");

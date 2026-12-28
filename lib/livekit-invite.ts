@@ -1,15 +1,9 @@
 import { createHmac, timingSafeEqual } from "crypto";
 import { LIVE_RECORDING_REGISTRATION_WINDOW_MS } from "@/lib/meeting-duration";
 
-// This token is what lets a no-account guest join a call, request an upload
-// ticket, and register their finished recording - so it has to stay valid
-// for as long as a call this app supports can actually run. It was 2h, which
-// is shorter than the 12h meeting cap: on a longer call a guest could not
-// reconnect after a network drop, and worse, their own recording upload at
-// the end was rejected outright, silently losing the audio the meeting
-// existed to capture. The extra hour past the cap covers the upload and
-// registration that happen just after a maximum-length call ends.
-const INVITE_TOKEN_LIFETIME_MS = LIVE_RECORDING_REGISTRATION_WINDOW_MS;
+// A host can share a waiting-room link up to a week before the call. Keep
+// the token valid through a maximum-length call and its recording upload.
+const INVITE_TOKEN_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000 + LIVE_RECORDING_REGISTRATION_WINDOW_MS;
 
 export function cleanRoomName(value: unknown) {
   const room = typeof value === "string" ? value.trim().toUpperCase() : "";
@@ -35,30 +29,40 @@ function acceptedInviteSecrets() {
   );
 }
 
-function signInviteWith(secret: string, room: string, expiresAt: number) {
-  return createHmac("sha256", secret).update(`${room}.${expiresAt}`).digest("base64url");
+function signInviteWith(secret: string, room: string, expiresAt: number, issuerId?: string) {
+  return createHmac("sha256", secret).update(`${room}.${expiresAt}${issuerId ? `.${issuerId}` : ""}`).digest("base64url");
 }
 
-export function createInviteToken(room: string) {
+export function createInviteToken(room: string, issuerId?: string) {
   const expiresAt = Date.now() + INVITE_TOKEN_LIFETIME_MS;
-  return `${room}.${expiresAt}.${signInviteWith(inviteSigningSecret(), room, expiresAt)}`;
+  return `${room}.${expiresAt}${issuerId ? `.${issuerId}` : ""}.${signInviteWith(inviteSigningSecret(), room, expiresAt, issuerId)}`;
 }
 
 export function verifyInviteToken(roomValue: unknown, value: unknown) {
   const room = cleanRoomName(roomValue);
   if (!room || typeof value !== "string") return false;
-  const [tokenRoom, expiresAtText, signature] = value.split(".");
+  const parts = value.split(".");
+  if (parts.length !== 3 && parts.length !== 4) return false;
+  const [tokenRoom, expiresAtText] = parts;
+  const issuerId = parts.length === 4 ? parts[2] : undefined;
+  const signature = parts.at(-1);
   const expiresAt = Number(expiresAtText);
-  if (tokenRoom !== room || !Number.isFinite(expiresAt) || expiresAt < Date.now() || !signature) return false;
+  if (tokenRoom !== room || !Number.isFinite(expiresAt) || expiresAt < Date.now() || !signature || (parts.length === 4 && !issuerId)) return false;
 
   const actual = Buffer.from(signature);
   // Every candidate is compared even after a match so the work done doesn't
   // depend on which key matched.
   return acceptedInviteSecrets().reduce((matched, secret) => {
-    const expected = Buffer.from(signInviteWith(secret, room, expiresAt));
+    const expected = Buffer.from(signInviteWith(secret, room, expiresAt, issuerId));
     const equal = expected.length === actual.length && timingSafeEqual(expected, actual);
     return matched || equal;
   }, false);
+}
+
+export function verifiedInviteIssuer(room: unknown, token: unknown) {
+  if (!verifyInviteToken(room, token) || typeof token !== "string") return null;
+  const parts = token.split(".");
+  return parts.length === 4 ? parts[2] : null;
 }
 
 export function meetingLiveRoom(smartNote: unknown) {

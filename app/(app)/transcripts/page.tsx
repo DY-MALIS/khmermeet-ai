@@ -27,7 +27,7 @@ export default async function TranscriptsPage({
   const { language, text } = await getServerUiText();
   const data = await prisma.meeting
     .findMany({
-      where: ownerWhere(user),
+      where: { ...ownerWhere(user), ...(focusMeetingId ? { id: focusMeetingId } : {}) },
       select: {
         id: true,
         title: true,
@@ -55,6 +55,11 @@ export default async function TranscriptsPage({
         <p className="text-sm font-semibold text-leaf">{language === "km" ? "អត្ថបទប្រជុំ" : "Transcript"}</p>
         <h1 className="text-3xl font-bold text-ink">{text.transcriptTitle}</h1>
         <p className="mt-2 text-sm text-slate-500">{text.transcriptDescription}</p>
+        {focusMeetingId ? (
+          <Link href="/transcripts" className="kh-button-secondary mt-4 inline-flex">
+            {language === "km" ? "មើលអត្ថបទប្រជុំទាំងអស់" : "View all transcripts"}
+          </Link>
+        ) : null}
       </div>
       {dbUnavailable ? (
         <div className="rounded-lg border border-saffron/30 bg-saffron/10 p-4 text-sm text-ink">
@@ -62,7 +67,7 @@ export default async function TranscriptsPage({
         </div>
       ) : null}
       {!dbUnavailable && meetings.length ? (
-        <div className="grid gap-4 xl:grid-cols-2">
+        <div className={`transcript-grid grid gap-4${focusMeetingId ? "" : " xl:grid-cols-2"}`}>
           {meetings.map((meeting) => {
             const speakerNames = Array.from(
               new Set(

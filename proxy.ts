@@ -11,6 +11,7 @@ const PUBLIC_API_PREFIXES = [
   "/api/health",
   "/api/openrouter-health",
   "/api/livekit-token",
+  "/api/livekit-room-status",
   "/api/uploads/direct-init"
 ];
 const PUBLIC_APP_ASSETS = new Set([

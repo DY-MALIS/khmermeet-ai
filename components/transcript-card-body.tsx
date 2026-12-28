@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2, Languages } from "lucide-react";
 import Link from "next/link";
 import { AnalyzeInWorkspaceButton } from "@/components/analyze-in-workspace-button";
@@ -9,18 +9,23 @@ import { readJsonResponse } from "@/lib/read-json-response";
 
 type LanguageMode = "km" | "en";
 
-// Keep translation in the Transcripts list without navigating away. The full
-// workspace (summary, Ask Meeting, export) is reached through an explicitly
-// labeled action below the transcript.
 export function TranscriptCardBody({ meetingId, initialTranscript }: { meetingId: string; initialTranscript: string }) {
   const t = useBilingualText();
   const [transcript, setTranscript] = useState(initialTranscript);
   const [languageMode, setLanguageMode] = useState<LanguageMode>("km");
   const [translating, setTranslating] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [focused, setFocused] = useState(false);
   const [error, setError] = useState("");
+  const bodyRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (focused) bodyRef.current?.closest("article")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [focused]);
 
   async function translate() {
+    setFocused(true);
+    setExpanded(true);
     setTranslating(true);
     setError("");
     try {
@@ -43,8 +48,13 @@ export function TranscriptCardBody({ meetingId, initialTranscript }: { meetingId
   }
 
   return (
-    <div className="space-y-3">
-      <p className={`whitespace-pre-wrap text-sm leading-7 text-slate-700${expanded ? "" : " line-clamp-6"}`}>{transcript}</p>
+    <div ref={bodyRef} className={`space-y-3${focused ? " translation-focus" : ""}`}>
+      {focused ? (
+        <button type="button" className="kh-button-secondary" onClick={() => setFocused(false)}>
+          {t("មើលអត្ថបទប្រជុំទាំងអស់", "View all transcripts")}
+        </button>
+      ) : null}
+      <p className={`whitespace-pre-wrap text-slate-700${focused ? " text-base leading-8" : " text-sm leading-7"}${expanded ? "" : " line-clamp-6"}`}>{transcript}</p>
       <div className="flex flex-wrap items-center gap-2">
         <select
           className="kh-input w-auto py-1.5 text-sm"

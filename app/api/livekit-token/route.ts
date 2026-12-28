@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { AccessToken } from "livekit-server-sdk";
 import { getOptionalUser } from "@/lib/session";
-import { cleanRoomName, createInviteToken, verifyInviteToken } from "@/lib/livekit-invite";
+import { cleanRoomName, createInviteToken, verifyInviteToken, verifiedInviteIssuer } from "@/lib/livekit-invite";
 import { MAX_MEETING_DURATION_SECONDS } from "@/lib/meeting-duration";
 import { chargeAudioUsage, requireAudioAllowance, UsageLimitError, VideoAddonRequiredError } from "@/lib/usage-quota";
-import { countLiveKitParticipants } from "@/lib/livekit-egress";
+import { countLiveKitParticipants, hasLiveKitHost } from "@/lib/livekit-egress";
 import { VIDEO_ADDON_MAX_PARTICIPANTS } from "@/lib/billing-plans";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +28,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Room code is required." }, { status: 400 });
     }
 
-    if (!user && !verifyInviteToken(room, body.inviteToken)) {
+    const hasValidInvite = verifyInviteToken(room, body.inviteToken);
+    const isInvitedGuest = hasValidInvite && (!user || verifiedInviteIssuer(room, body.inviteToken) !== user.id);
+    if (!user && !hasValidInvite) {
       return NextResponse.json({ error: "Invite link is required to join this call as a guest." }, { status: 401 });
     }
 
@@ -42,11 +44,13 @@ export async function POST(request: Request) {
       );
     }
 
-    // Each signed-in participant spends their own meeting-time allowance.
-    // Guest invitees may join without an account; the room owner pays the
-    // LiveKit infrastructure cost for those participants.
+    // An invite authorizes another participant as a guest even when their
+    // browser has a session. The issuer remains the host on reconnect.
     let usageSessionId: string | null = null;
-    if (user) {
+    if (isInvitedGuest && !(await hasLiveKitHost(room))) {
+      return NextResponse.json({ code: "HOST_NOT_READY", error: "Waiting for the host to start the meeting." }, { status: 409 });
+    }
+    if (user && !isInvitedGuest) {
       const quota = await requireAudioAllowance(user.id, "live");
       // The video add-on caps a room at 5 people; Unlimited accounts are
       // exempt from every cap, same as their other quota checks.
@@ -63,7 +67,7 @@ export async function POST(request: Request) {
       await chargeAudioUsage(user.id, `live-session:${usageSessionId}`, 0, "live");
     }
 
-    const identity = `${name.replace(/\s+/g, "-").toLowerCase()}-${crypto.randomUUID()}`;
+    const identity = `${isInvitedGuest ? "guest" : "host"}-${name.replace(/\s+/g, "-").toLowerCase()}-${crypto.randomUUID()}`;
     const token = new AccessToken(apiKey, apiSecret, {
       identity,
       name,
@@ -91,7 +95,7 @@ export async function POST(request: Request) {
       room,
       identity,
       name,
-      inviteToken: createInviteToken(room),
+      inviteToken: isInvitedGuest ? body.inviteToken : createInviteToken(room, user!.id),
       usageSessionId
     });
   } catch (error) {
