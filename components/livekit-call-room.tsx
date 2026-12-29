@@ -400,6 +400,17 @@ export function LiveKitCallRoom({ defaultName }: { defaultName?: string } = {}) 
     }
   }
 
+  // The guest already pressed Join before the host arrived. Once the waiting
+  // room sees the host, finish that same join attempt automatically instead
+  // of asking the guest to click repeatedly.
+  useEffect(() => {
+    if (!hostReady || waitingForHost || joining || tokenPayload) return;
+    setHostReady(false);
+    void joinRoom();
+    // joinRoom reads the latest form and invite token from this render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hostReady, waitingForHost]);
+
   async function copyInvite() {
     try {
       if (navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
