@@ -40,7 +40,7 @@ export async function proxy(request: NextRequest) {
   if (isApi && PUBLIC_API_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
     return NextResponse.next();
   }
-  if (isApi && /^\/api\/meetings\/[^/]+\/register-track-recording$/.test(pathname)) {
+  if (isApi && /^\/api\/meetings\/[^/]+\/(register-track-recording|transcribe-stored-segment)$/.test(pathname)) {
     return NextResponse.next();
   }
   if (pathname === "/meetings/call" && request.nextUrl.searchParams.has("room") && request.nextUrl.searchParams.has("invite")) {
