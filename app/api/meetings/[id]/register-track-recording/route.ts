@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isPlaceholderParticipantName, normalizeTranscriptionLanguageMode } from "@/lib/storage";
 import { clampMeetingDurationMs, isRecentLiveMeeting } from "@/lib/meeting-duration";
-import { getOptionalUser, isAdminEmail } from "@/lib/session";
+import { getOptionalUser } from "@/lib/session";
 import { verifyMeetingInviteToken } from "@/lib/livekit-invite";
+import { verifyGuestTrackIdentity } from "@/lib/livekit-track-authorization";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 15;
@@ -28,13 +29,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!meeting || !isRecentLiveMeeting(meeting)) {
       return NextResponse.json({ error: "No live recording found for this meeting." }, { status: 404 });
     }
-    const hasOwnerAccess = Boolean(user) && (meeting.createdById === user?.id || isAdminEmail(user?.email));
+    const speakerIdentity = String(body.speakerIdentity ?? "").trim();
+    const hasOwnerAccess = user?.id === meeting.createdById;
     if (!hasOwnerAccess && !verifyMeetingInviteToken(meeting.smartNote, body.room, body.inviteToken)) {
       return NextResponse.json({ error: "Invite link is required to register this recording." }, { status: 401 });
     }
+    const guestIdentity = hasOwnerAccess ? null : await verifyGuestTrackIdentity(
+      meeting.smartNote, body.room, body.inviteToken, body.livekitToken, speakerIdentity
+    );
+    if (!hasOwnerAccess && !guestIdentity) {
+      return NextResponse.json({ error: "The participant token does not match this recording." }, { status: 403 });
+    }
 
-    const speakerIdentity = String(body.speakerIdentity ?? "").trim();
-    const speakerName = String(body.speakerName ?? "").trim();
+    const speakerName = hasOwnerAccess ? String(body.speakerName ?? "").trim() : guestIdentity?.name ?? "";
     const audioUrl = String(body.audioUrl ?? "").trim();
     const durationMs = clampMeetingDurationMs(body.durationMs);
     if (!speakerIdentity || !audioUrl) {
@@ -51,9 +58,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // assembly resolves it to a generic label instead (see
     // createSegmentSpeakerLabelResolver).
 
-    // Idempotent: a retry from the same participant replaces their prior
-    // (possibly partial/failed) registration instead of creating a
-    // duplicate that would double their text up in the merged transcript.
+    // A network retry with the same uploaded file must keep any transcription
+    // already saved for it. A different upload replaces the prior recording.
+    const previous = await prisma.meetingTranscriptSegment.findFirst({
+      where: { meetingId: id, speakerIdentity, segmentIndex: 1 },
+      select: { audioUrl: true }
+    });
+    if (previous?.audioUrl === audioUrl) return NextResponse.json({ registered: true, alreadyDone: true });
     await prisma.meetingTranscriptSegment.deleteMany({
       where: { meetingId: id, speakerIdentity, segmentIndex: 1 }
     });

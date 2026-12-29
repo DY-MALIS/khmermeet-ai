@@ -1,10 +1,12 @@
 import { after, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { meetingOwnerWhere, requireUser } from "@/lib/session";
+import { getOptionalUser } from "@/lib/session";
 import { normalizeTranscriptionLanguageMode, transcribeStoredTrackRecording } from "@/lib/storage";
 import { hasUsableTranscript } from "@/lib/transcript-quality";
 import { rateLimitResponse } from "@/lib/rate-limit";
 import { learnCallParticipantVoice } from "@/lib/voice/memory";
+import { isRecentLiveMeeting } from "@/lib/meeting-duration";
+import { verifyGuestTrackIdentity } from "@/lib/livekit-track-authorization";
 
 export const dynamic = "force-dynamic";
 // A participant's stored recording is one continuous file for the whole
@@ -20,14 +22,10 @@ export const maxDuration = 240;
 // participant's browser stops recording, it calls this once for the one
 // continuous file it uploaded - triggered after the call ends instead of
 // during it, so no AI activity happens while the call is still live. Same
-// permissive ownership model as register-track-recording: any
-// authenticated participant handed this meetingId can transcribe a segment
-// they themselves recorded.
+// The owner may resume any track. An invited guest may transcribe only the
+// track bound to their signed LiveKit participant identity.
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const user = await requireUser();
-    const limited = await rateLimitResponse(user.id, "ai-transcribe");
-    if (limited) return limited;
     const { id } = await params;
 
     const body = await request.json().catch(() => ({}));
@@ -37,8 +35,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return NextResponse.json({ error: "speakerIdentity and index are required." }, { status: 400 });
     }
 
+    const meeting = await prisma.meeting.findUnique({
+      where: { id },
+      select: { createdById: true, status: true, createdAt: true, smartNote: true }
+    });
+    if (!meeting) return NextResponse.json({ error: "Meeting not found." }, { status: 404 });
+    const user = await getOptionalUser();
+    const isOwner = user?.id === meeting.createdById;
+    if (!isOwner) {
+      if (!isRecentLiveMeeting(meeting) ||
+          !await verifyGuestTrackIdentity(meeting.smartNote, body.room, body.inviteToken, body.livekitToken, speakerIdentity)) {
+        return NextResponse.json({ error: "This recording does not belong to this participant." }, { status: 403 });
+      }
+    }
+
     const segment = await prisma.meetingTranscriptSegment.findFirst({
-      where: { meetingId: id, speakerIdentity, segmentIndex: index, ...meetingOwnerWhere(user) }
+      where: { meetingId: id, speakerIdentity, segmentIndex: index }
     });
     if (!segment) {
       return NextResponse.json({ error: "Segment not found." }, { status: 404 });
@@ -51,6 +63,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!segment.audioUrl) {
       return NextResponse.json({ error: "No stored audio for this segment." }, { status: 404 });
     }
+
+    // Guests share the meeting owner's budget; a guest cannot bypass the
+    // provider call limit by minting fresh browser identities.
+    const limited = await rateLimitResponse(meeting.createdById, "ai-transcribe");
+    if (limited) return limited;
 
     // Stored as plain text, without a "Name:" prefix baked in - the final
     // assembly step (merge-transcript) applies the speaker label once, using

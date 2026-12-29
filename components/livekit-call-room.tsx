@@ -529,6 +529,7 @@ export function LiveKitCallRoom({ defaultName }: { defaultName?: string } = {}) 
             participantName={tokenPayload.name}
             recordingRoom={tokenPayload.room}
             inviteToken={tokenPayload.inviteToken ?? ""}
+            livekitToken={tokenPayload.token}
             usageSessionId={tokenPayload.usageSessionId ?? null}
             onRecordedMeetingChange={(meetingId) => { recordedMeetingIdRef.current = meetingId; }}
           />
@@ -1080,6 +1081,7 @@ function LiveKitMeetingAgent({
   participantName,
   recordingRoom,
   inviteToken,
+  livekitToken,
   usageSessionId,
   onRecordedMeetingChange
 }: {
@@ -1087,6 +1089,7 @@ function LiveKitMeetingAgent({
   participantName: string;
   recordingRoom: string;
   inviteToken: string;
+  livekitToken: string;
   usageSessionId: string | null;
   onRecordedMeetingChange: (meetingId: string) => void;
 }) {
@@ -1792,7 +1795,8 @@ function LiveKitMeetingAgent({
           durationMs,
           languageMode,
           room: recordingRoom,
-          inviteToken
+          inviteToken,
+          livekitToken
         })
       });
       return response.ok;
@@ -1874,7 +1878,7 @@ function LiveKitMeetingAgent({
     const transcription = fetch(`/api/meetings/${meetingId}/transcribe-stored-segment`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ speakerIdentity: room.localParticipant.identity, index: 1 })
+      body: JSON.stringify({ speakerIdentity: room.localParticipant.identity, index: 1, room: recordingRoom, inviteToken, livekitToken })
     }).then(() => undefined).catch(() => undefined);
     // The owner can upload the mixed backup while this request is running.
     // Final merging still waits for this transcription in the background.
