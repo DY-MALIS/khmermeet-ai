@@ -53,7 +53,9 @@ export function TranscribeAudioButton({
   // Preserve the meeting's selected output language when an unfinished
   // recording is resumed after a page reload.
   const [languageMode, setLanguageMode] = useState<LanguageMode>(initialLanguageMode);
-  const [processingMode, setProcessingMode] = useState<"resume" | "fresh">("resume");
+  const [processingMode, setProcessingMode] = useState<"resume" | "fresh">(
+    hasTranscript && !hasUnfinishedTranscription ? "fresh" : "resume"
+  );
 
   const transcribe = useCallback(async () => {
     setPending(true);
@@ -90,7 +92,7 @@ export function TranscribeAudioButton({
         });
         const data = await readJsonResponse<{ transcript?: string; error?: string; code?: string; message?: string; partial?: boolean; savedChunks?: number; completedSubwindows?: number }>(response);
         if (!response.ok) throw new Error(data.error ?? t("មិនអាចបំលែងសំឡេងជាអក្សរបានទេ។", "Could not transcribe audio."));
-        if (fresh) setProcessingMode("resume");
+        if (fresh && data.partial) setProcessingMode("resume");
         nextTranscript = typeof data.transcript === "string" ? data.transcript.trim() : "";
         if (!nextTranscript) {
           throw new Error(t("ការបំលែងសំឡេងបានបញ្ចប់ ប៉ុន្តែមិនមានអត្ថបទនិយាយ។ សូមសាកម្ដងទៀតដោយប្រើសំឡេងច្បាស់ជាងនេះ។", "Transcription finished, but no speech text was returned. Please try again with clearer audio."));

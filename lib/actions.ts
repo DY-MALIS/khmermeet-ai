@@ -42,7 +42,7 @@ export async function getMeetingById(id: string) {
       // mixed-file recording to fall back to.
       transcriptSegments: {
         where: { audioUrl: { not: null } },
-        select: { id: true, speakerName: true, speakerIdentity: true, audioUrl: true },
+        select: { id: true, speakerName: true, speakerIdentity: true, audioUrl: true, text: true },
         orderBy: { speakerName: "asc" }
       }
     }

@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { hasAbbreviatedSpokenNumber, hasRunawayRepetition, hasUsableTranscript, normalizeTranscriptDigits, stripUnknownOnlyLines } from "./transcript-quality";
 
+test("rejects model commentary about the recording as a transcript", () => {
+  const response = "malis: Let's examine the audio content. malis: - The audio is three minutes seven seconds long. malis: - It is instrumental music with no singing or spoken words throughout the entire recording.";
+  assert.equal(hasUsableTranscript(response), false);
+});
+
 test("unknown-only model output is not treated as spoken content", () => {
   const placeholders = "Unknown Speaker: Unknown\nLisa: Unknown\nUnknown Speaker: [unclear]";
   assert.equal(hasUsableTranscript(placeholders), false);

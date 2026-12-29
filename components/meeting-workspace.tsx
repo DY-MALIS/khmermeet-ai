@@ -174,7 +174,7 @@ export async function MeetingWorkspace({
           initialTranscript={transcriptText}
           rawTranscript={labeledTranscript}
           transcriptIsUsable={transcriptIsUsable}
-          hasUnfinishedTranscription={reviewRanges.length > 0}
+          hasUnfinishedTranscription={reviewRanges.length > 0 || meeting.transcriptSegments.some((segment) => Boolean(segment.audioUrl) && !segment.text.trim())}
           initialLanguageMode={normalizeTranscriptionLanguageMode(meeting.language)}
           reviewRanges={reviewRanges}
           speakerNames={speakerNames}
