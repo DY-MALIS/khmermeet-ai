@@ -158,7 +158,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             normalizeTranscriptionLanguageMode(meeting.language),
             Math.min(180000, mixedAudioBudget),
             {
-              speakerNames,
+              // Mixed audio cannot prove which registered person spoke each
+              // turn. Keep its labels generic instead of guessing from the
+              // meeting roster.
+              speakerNames: [],
               singleSpeaker: false,
               onIncomplete: () => {
                 incompleteLongRecording = true;
@@ -191,7 +194,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         throw new Error("Translation needs more time. The recording is saved; please try again.");
       }
       transcript = !partial && refineBudget >= 5000
-        ? await refineSavedTranscript(rawTranscript, languageMode, speakerNames, refineBudget)
+        ? await refineSavedTranscript(rawTranscript, languageMode, shouldUseMixedAudio ? [] : speakerNames, refineBudget)
         : rawTranscript;
       // Don't overwrite `language` here: segments were already transcribed
       // using the language mode the user picked when recording, set on the

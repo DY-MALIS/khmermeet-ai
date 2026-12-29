@@ -183,6 +183,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         ])
       ];
     } else if (shouldUseMixedAudio && meeting.audioUrl) {
+      // A mixed track contains several voices with no identity-to-microphone
+      // mapping. Supplying the roster as a prompt hint can make the model
+      // assign a real name by guess. Keep its turns generic; the saved roster
+      // remains available separately, and per-person tracks can use names.
+      transcriptSpeakerNames = [];
       if (await getStoredAudioSize(meeting.audioUrl) < 1500) {
         return NextResponse.json(
           {
@@ -200,7 +205,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       }
       rawTranscript = await withinDeadline(
         transcribeStoredTrackRecording(meeting.audioUrl, languageMode, transcriptionBudget(workDeadline), {
-          speakerNames,
+          speakerNames: [],
           singleSpeaker: false,
           durationSeconds: meeting.duration || undefined,
           chunkStore: meetingChunkStore(id),
@@ -274,6 +279,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         return NextResponse.json({ error: "A saved speaker track could not be fully re-transcribed. The previous transcript is still saved; please try again." }, { status: 422 });
       }
     } else if (meeting.audioUrl) {
+      transcriptSpeakerNames = [];
       if (await getStoredAudioSize(meeting.audioUrl) < 1500) {
         return NextResponse.json(
           {
@@ -285,7 +291,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       }
       rawTranscript = await withinDeadline(
         transcribeStoredTrackRecording(meeting.audioUrl, languageMode, transcriptionBudget(workDeadline), {
-          speakerNames,
+          speakerNames: [],
           singleSpeaker: false,
           durationSeconds: meeting.duration || undefined,
           chunkStore: meetingChunkStore(id),
@@ -357,7 +363,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       );
     }
 
-    const speakerNamesToSave = sanitizeKnownSpeakerNames(transcriptSpeakerNames).slice(0, 100);
+    const speakerNamesToSave = [...new Set(sanitizeKnownSpeakerNames([...speakerNames, ...transcriptSpeakerNames]))].slice(0, 100);
 
     const meetingUpdate = prisma.meeting.update({
       where: { id },

@@ -72,6 +72,15 @@ function readInviteToken() {
   return new URLSearchParams(window.location.search).get("invite")?.trim() ?? "";
 }
 
+function joinNonce(room: string) {
+  const key = `khmermeet-join-nonce:${room}`;
+  const saved = localStorage.getItem(key);
+  if (saved && /^[0-9a-f-]{36}$/i.test(saved)) return saved;
+  const next = crypto.randomUUID();
+  localStorage.setItem(key, next);
+  return next;
+}
+
 // Prefers, in order: a name this browser already saved (an explicit choice
 // this person made before, which should stick), then the signed-in
 // account's real name (passed down from the server session - only available
@@ -368,7 +377,7 @@ export function LiveKitCallRoom({ defaultName }: { defaultName?: string } = {}) 
       const response = await fetch("/api/livekit-token", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ room: roomToJoin, name: participantName, inviteToken: readInviteToken() })
+        body: JSON.stringify({ room: roomToJoin, name: participantName, inviteToken: readInviteToken(), joinNonce: joinNonce(roomToJoin) })
       });
       const data = await readJsonResponse<TokenPayload & { error?: string; code?: string }>(response);
       if (response.status === 409 && data.code === "HOST_NOT_READY") {
@@ -1089,6 +1098,7 @@ function LiveKitMeetingAgent({
   const [localBackupUrl, setLocalBackupUrl] = useState("");
   const [, setAnnouncedSpeakerNames] = useState<Record<string, string>>({});
   const announcedSpeakerNamesRef = useRef<Record<string, string>>({});
+  const savedParticipantNamesRef = useRef<Record<string, string>>({});
   // One-click Server Rec: every participant records their own microphone
   // locally, then the host also keeps one mixed backup in case a participant
   // closes their tab before their track upload finishes.
@@ -1249,6 +1259,15 @@ function LiveKitMeetingAgent({
     if (!cleanIdentity || !cleanName) return;
     announcedSpeakerNamesRef.current = { ...announcedSpeakerNamesRef.current, [cleanIdentity]: cleanName };
     setAnnouncedSpeakerNames(announcedSpeakerNamesRef.current);
+    const activeMeetingId = serverRecordingRef.current?.meetingId;
+    if (activeMeetingId && savedParticipantNamesRef.current[cleanIdentity] !== cleanName) {
+      savedParticipantNamesRef.current[cleanIdentity] = cleanName;
+      void fetch(`/api/meetings/${activeMeetingId}/participant`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: cleanName })
+      }).catch(() => undefined);
+    }
   }
 
   useEffect(() => {
@@ -1277,7 +1296,7 @@ function LiveKitMeetingAgent({
   }, [participantName, room, t]);
 
   useEffect(() => {
-    function handleData(payload: Uint8Array) {
+    function handleData(payload: Uint8Array, participant?: RemoteParticipant) {
       let message: LiveRecordingSignal;
       try {
         message = JSON.parse(new TextDecoder().decode(payload));
@@ -1287,7 +1306,7 @@ function LiveKitMeetingAgent({
       if (message.type === "khmermeet-participant-name") {
         const identity = message.identity.trim();
         const name = message.name.trim();
-        if (!identity || !name) return;
+        if (!identity || !name || participant?.identity !== identity) return;
         rememberSpeakerName(identity, name);
       } else if (message.type === "khmermeet-participant-name-request") {
         const identity = room.localParticipant.identity;
@@ -1316,6 +1335,9 @@ function LiveKitMeetingAgent({
 
   useEffect(() => {
     function handleConnected(participant: RemoteParticipant) {
+      // The LiveKit token carries the typed guest name. Never persist a
+      // cleaned identity such as "guest sokha" as though it were that name.
+      if (participant.name?.trim()) rememberSpeakerName(participant.identity, participant.name);
       const currentEgress = egressRecordingRef.current;
       if (currentEgress) {
         fetch("/api/livekit-egress/track/start", {
@@ -1341,7 +1363,6 @@ function LiveKitMeetingAgent({
         return;
       }
 
-      rememberSpeakerName(participant.identity, participant.name || cleanParticipantIdentity(participant.identity, t("អ្នកចូលរួម", "Participant")));
       const request: LiveRecordingSignal = { type: "khmermeet-participant-name-request" };
       room.localParticipant
         .publishData(new TextEncoder().encode(JSON.stringify(request)), {
@@ -1902,6 +1923,7 @@ function LiveKitMeetingAgent({
       setSavedMeetingId(data.meetingId);
       onRecordedMeetingChange(data.meetingId);
       setServerRecording({ meetingId: data.meetingId, recordingStartedAt });
+      serverRecordingRef.current = { meetingId: data.meetingId, recordingStartedAt };
       setSeconds(0);
       setNotice(
         t(`បានចាប់ផ្ដើមថតសំឡេងអ្នកចូលរួម ${getCurrentSpeakerNames().length} នាក់ ដោយមានសំឡេងរួមជាសំឡេងបម្រុង។`, `Recording started for ${getCurrentSpeakerNames().length} participants, with mixed audio as a backup.`)
@@ -1975,6 +1997,7 @@ function LiveKitMeetingAgent({
       onRecordedMeetingChange(currentRecording.meetingId);
       setSavedAudioUrl(savedMixedAudioUrl);
       setServerRecording(null);
+      serverRecordingRef.current = null;
       setNotice(t("បានឈប់ថត។ កំពុងប្រមូលសំឡេងអ្នកចូលរួមម្នាក់ៗ និងបំលែងជាអត្ថបទ។", "Recording stopped. Collecting each participant's audio and transcribing it."));
       // Other participants may still be uploading their own tracks. Wait for
       // them in the background, after the owner's audio is safely saved.
