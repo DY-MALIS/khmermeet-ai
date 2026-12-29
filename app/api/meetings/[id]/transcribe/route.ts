@@ -21,6 +21,7 @@ import { publicAiTranscriptionError } from "@/lib/api-error-messages";
 import { rateLimitResponse } from "@/lib/rate-limit";
 import { recogniseVoiceFromRecording, rememberedVoices } from "@/lib/voice/memory";
 import { chargeAudioUsage } from "@/lib/usage-quota";
+import { shouldTranscribeMixedRecording } from "@/lib/transcription-source";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -137,12 +138,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // the call roster and the spoken order. Per-participant full-call files
     // all start at 0ms, so concatenating those would group by person; mixed
     // audio stays as the fallback when timed track segments are unavailable.
-    const shouldUseMixedAudio =
-      Boolean(meeting.audioUrl) &&
-      (body.fresh || (
-        !chronologicalSpeakerSegments.length &&
-        (!participantAudioSegments.length || speakerNames.length > participantAudioSegments.length)
-      ));
+    const hasSavedMixedProgress = Boolean(meeting.audioUrl) &&
+      await prisma.meetingAudioChunk.count({ where: { meetingId: id } }).then((count) => count > 0).catch(() => false);
+    const shouldUseMixedAudio = shouldTranscribeMixedRecording({
+      hasMixedRecording: Boolean(meeting.audioUrl),
+      fresh: body.fresh,
+      hasSavedMixedProgress,
+      hasChronologicalSpeakerSegments: chronologicalSpeakerSegments.length > 0,
+      participantTrackCount: participantAudioSegments.length,
+      speakerCount: speakerNames.length
+    });
     if (body.fresh && !meeting.audioUrl && !participantAudioSegments.length) {
       return NextResponse.json({ error: "The original audio is unavailable for a full recheck. The saved transcript was not changed." }, { status: 422 });
     }
@@ -164,7 +169,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // keep generic labels; AI does not infer an identity from speech.
     const resolveSegmentLabel = createSegmentSpeakerLabelResolver();
 
-    if (chronologicalSpeakerSegments.length && !body.fresh) {
+    if (chronologicalSpeakerSegments.length && !shouldUseMixedAudio && !body.fresh) {
       rawTranscript = chronologicalSpeakerSegments
         .sort((a, b) => a.startMs - b.startMs || a.segmentIndex - b.segmentIndex)
         .map((segment) => forceSingleSpeakerLabel(segment.text, resolveSegmentLabel(segmentSpeakerName(segment), segment.speakerIdentity)))
