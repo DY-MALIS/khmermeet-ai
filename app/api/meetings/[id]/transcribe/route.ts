@@ -96,9 +96,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const speakerNames = [
       ...new Set([
         ...sanitizeKnownSpeakerNames(body.speakerNames),
-        ...(meeting.transcriptSegments.length
-          ? meeting.transcriptSegments.map((segment) => segment.speakerName ?? "")
-          : meeting.speakerNames ?? [])
+        ...(meeting.speakerNames ?? []),
+        ...meeting.transcriptSegments.map((segment) => segment.speakerName ?? "")
           .filter((name) => !isPlaceholderParticipantName(name))
       ])
     ].slice(0, 100);
