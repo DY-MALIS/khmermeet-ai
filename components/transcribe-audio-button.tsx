@@ -27,7 +27,13 @@ type TranscribeAudioButtonProps = {
 // A few bounded passes can finish a long recording, but repeatedly sending
 // the same underfilled window is costly and leaves the UI spinning after text
 // is already visible. The user can explicitly resume another pass later.
-const MAX_TRANSCRIPTION_PASSES = 2;
+function maxTranscriptionPasses(durationSeconds: number | null) {
+  // Each request is bounded by the serverless runtime. Several hours of
+  // audio cannot fit in two requests even when its windows run in parallel.
+  // Stop on no progress below, and keep a hard ceiling against repeated
+  // provider calls for unusually difficult audio.
+  return Math.min(24, Math.max(2, Math.ceil((durationSeconds ?? 0) / (4 * 60 * 3))));
+}
 
 export function TranscribeAudioButton({
   meetingId,
@@ -81,6 +87,7 @@ export function TranscribeAudioButton({
       let partialMessage = "";
       let completeMessage = "";
       let freshPending = processingMode === "fresh";
+      const passLimit = maxTranscriptionPasses(durationSeconds);
       for (;;) {
         // A second pass must resume the newly saved windows, not clear them.
         const fresh = freshPending;
@@ -117,9 +124,9 @@ export function TranscribeAudioButton({
         previousLength = nextTranscript.length;
         previousSavedChunks = data.savedChunks ?? previousSavedChunks;
         previousCompletedSubwindows = data.completedSubwindows ?? previousCompletedSubwindows;
-        if (!madeProgress || pass >= MAX_TRANSCRIPTION_PASSES) {
-          if (pass >= MAX_TRANSCRIPTION_PASSES) {
-            partialMessage = `${partialMessage} Automatic processing stopped after ${MAX_TRANSCRIPTION_PASSES} passes to limit OpenRouter cost. You can resume manually if more speech is missing.`.trim();
+        if (!madeProgress || pass >= passLimit) {
+          if (pass >= passLimit) {
+            partialMessage = `${partialMessage} Automatic processing stopped after ${passLimit} passes to limit OpenRouter cost. You can resume manually if more speech is missing.`.trim();
           }
           stillPartial = true;
           break;
@@ -150,7 +157,7 @@ export function TranscribeAudioButton({
       window.clearInterval(progressTimer);
       setPending(false);
     }
-  }, [hasTranscript, languageMode, meetingId, onTranscribed, processingMode, router, t]);
+  }, [durationSeconds, hasTranscript, languageMode, meetingId, onTranscribed, processingMode, router, t]);
 
   const translateSavedTranscript = useCallback(async () => {
     setTranslating(true);

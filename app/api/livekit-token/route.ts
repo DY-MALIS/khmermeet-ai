@@ -6,6 +6,7 @@ import { MAX_MEETING_DURATION_SECONDS } from "@/lib/meeting-duration";
 import { chargeAudioUsage, requireAudioAllowance, UsageLimitError, VideoAddonRequiredError } from "@/lib/usage-quota";
 import { countLiveKitParticipants, hasLiveKitHost } from "@/lib/livekit-egress";
 import { VIDEO_ADDON_MAX_PARTICIPANTS } from "@/lib/billing-plans";
+import { liveKitParticipantIdentity } from "@/lib/livekit-participant-identity";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +45,12 @@ export async function POST(request: Request) {
       );
     }
 
+    // Keep the LiveKit identity stable when the same browser rejoins. A
+    // disconnecting participant can remain in LiveKit's roster briefly.
+    const identity = liveKitParticipantIdentity(
+      isInvitedGuest ? "guest" : "host", name, room, body.joinNonce, apiSecret
+    );
+
     // An invite authorizes another participant as a guest even when their
     // browser has a session. The issuer remains the host on reconnect.
     let usageSessionId: string | null = null;
@@ -55,7 +62,7 @@ export async function POST(request: Request) {
       // The video add-on caps a room at 5 people; Unlimited accounts are
       // exempt from every cap, same as their other quota checks.
       if (quota.plan !== "unlimited") {
-        const participantCount = await countLiveKitParticipants(room);
+        const participantCount = await countLiveKitParticipants(room, identity);
         if (participantCount >= VIDEO_ADDON_MAX_PARTICIPANTS) {
           return NextResponse.json(
             { error: `This video meeting already has the video add-on's maximum of ${VIDEO_ADDON_MAX_PARTICIPANTS} participants.` },
@@ -67,7 +74,6 @@ export async function POST(request: Request) {
       await chargeAudioUsage(user.id, `live-session:${usageSessionId}`, 0, "live");
     }
 
-    const identity = `${isInvitedGuest ? "guest" : "host"}-${name.replace(/\s+/g, "-").toLowerCase()}-${crypto.randomUUID()}`;
     const token = new AccessToken(apiKey, apiSecret, {
       identity,
       name,

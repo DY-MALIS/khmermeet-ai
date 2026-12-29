@@ -72,9 +72,10 @@ export async function listLiveKitParticipantNames(room: string) {
 // Raw headcount, not the deduplicated-by-name list above - two guests can
 // share a display name, and the video add-on's 5-person cap is about
 // actual connections, not distinct names.
-export async function countLiveKitParticipants(room: string) {
+export async function countLiveKitParticipants(room: string, reconnectingIdentity?: string) {
   try {
-    return (await roomServiceClient().listParticipants(room)).length;
+    return (await roomServiceClient().listParticipants(room))
+      .filter((participant) => participant.identity !== reconnectingIdentity).length;
   } catch {
     // A room that does not exist yet (nobody has joined) has zero
     // participants - the LiveKit API errors on an unknown room rather
