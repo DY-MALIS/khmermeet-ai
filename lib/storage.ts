@@ -924,14 +924,18 @@ export function verifyChunkCleanupToken(audioUrl: unknown, token: unknown) {
   return timingSafeEqual(Buffer.from(token, "hex"), Buffer.from(expected, "hex"));
 }
 
-export async function createStorageSignedUrl(objectPath: string, expiresInSeconds = 3600) {
+export async function createStorageSignedUrl(objectPath: string, expiresInSeconds = 3600, download = false) {
   if (!isVaultObjectPath(objectPath)) return signLegacyObject(objectPath, expiresInSeconds);
   const storage = s3StorageClient();
   if (!storage) throw new Error("Object storage is not configured.");
 
   return getSignedUrl(
     storage.client,
-    new GetObjectCommand({ Bucket: storage.bucket, Key: objectPath }),
+    new GetObjectCommand({
+      Bucket: storage.bucket,
+      Key: objectPath,
+      ...(download ? { ResponseContentDisposition: `attachment; filename="meeting-audio${path.extname(objectPath) || ".webm"}"` } : {})
+    }),
     { expiresIn: expiresInSeconds }
   );
 }

@@ -32,7 +32,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ path
   }
 
   try {
+    const download = new URL(request.url).searchParams.get("download") === "1";
     if (isChunkManifestPath(objectPath)) {
+      if (download) return NextResponse.json({ error: "Download is unavailable for this older segmented recording." }, { status: 422 });
       const manifest = await getChunkedAudioManifest(objectPath);
       const range = audioResponseRange(request.headers.get("range"), manifest.size);
       if (!range) {
@@ -51,7 +53,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ path
         }
       });
     }
-    const signedUrl = await createStorageSignedUrl(objectPath);
+    const signedUrl = await createStorageSignedUrl(objectPath, 3600, download);
     return NextResponse.redirect(signedUrl, { status: 307 });
   } catch (error) {
     return NextResponse.json(

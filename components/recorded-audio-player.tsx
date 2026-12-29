@@ -6,6 +6,7 @@ import { useBilingualText } from "@/lib/display-language";
 export function RecordedAudioPlayer({ src, label, audioId }: { src: string; label?: string; audioId?: string }) {
   const t = useBilingualText();
   const [error, setError] = useState("");
+  const canDownload = src.startsWith("/api/storage/vault/audio/") && !src.endsWith(".chunks.json");
 
   return (
     <div className="space-y-1">
@@ -26,6 +27,11 @@ export function RecordedAudioPlayer({ src, label, audioId }: { src: string; labe
             {t("បើកសំឡេង", "Open audio")}
           </a>
         </p>
+      ) : null}
+      {canDownload ? (
+        <a className="inline-block text-xs font-semibold text-leaf underline" href={`${src}?download=1`}>
+          {t("ទាញយកសំឡេងដើម", "Download original audio")}
+        </a>
       ) : null}
     </div>
   );
