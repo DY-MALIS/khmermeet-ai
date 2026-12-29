@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHmac } from "node:crypto";
-import { createStorageSignedUrl, normalizeTranscriptionLanguageMode, refineSavedTranscript, verifyChunkCleanupToken } from "./storage";
+import { applyKnownSpeakerLabels, createStorageSignedUrl, forceSingleSpeakerLabel, normalizeTranscriptionLanguageMode, refineSavedTranscript, verifyChunkCleanupToken } from "./storage";
+
+test("one saved participant does not claim the other recorded voices", () => {
+  const raw = "Speaker 1: Hello\nSpeaker 2: Hi\nUnknown Speaker: Yes";
+  assert.equal(applyKnownSpeakerLabels(raw, ["malis"]), raw);
+  assert.equal(applyKnownSpeakerLabels("malis: Hello\nSpeaker 2: Hi", ["malis"]), "malis: Hello\nSpeaker 2: Hi");
+  assert.equal(applyKnownSpeakerLabels("Hello", ["malis"]), "Unknown Speaker: Hello");
+  assert.equal(forceSingleSpeakerLabel("Speaker 1: Hello", "malis"), "malis: Hello");
+});
 
 test("old recording URLs are signed through legacy Supabase, without exposing its key", async () => {
   const oldFetch = globalThis.fetch;

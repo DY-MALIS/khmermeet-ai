@@ -31,9 +31,8 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
       select: { speakerName: true }
     });
     const trustedSpeakerNames = [
-      ...new Set((segments.length
-        ? segments.map((segment) => segment.speakerName ?? "")
-        : meeting.speakerNames ?? []).filter((name) => !isPlaceholderParticipantName(name)))
+      ...new Set([...(meeting.speakerNames ?? []), ...segments.map((segment) => segment.speakerName ?? "")]
+        .filter((name) => !isPlaceholderParticipantName(name)))
     ];
     const refined = await refineSavedTranscript(meeting.transcript, languageMode, trustedSpeakerNames);
 

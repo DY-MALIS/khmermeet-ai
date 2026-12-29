@@ -50,13 +50,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // speakerName column below still keeps the raw value; final transcript
     // assembly resolves it to a generic label instead (see
     // createSegmentSpeakerLabelResolver).
-    const speakerNames = Array.from(
-      new Set(
-        [...(meeting.speakerNames ?? []), displayName]
-          .map((name) => name.trim())
-          .filter((name) => name && !isPlaceholderParticipantName(name))
-      )
-    );
 
     // Idempotent: a retry from the same participant replaces their prior
     // (possibly partial/failed) registration instead of creating a
@@ -77,10 +70,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         languageMode
       }
     });
-    await prisma.meeting.update({
-      where: { id },
-      data: { speakerNames }
-    });
+    if (displayName && !isPlaceholderParticipantName(displayName)) {
+      // Each browser registers its own recording at roughly the same time.
+      // An atomic array append keeps another participant's name from being
+      // overwritten by a stale read of the meeting row.
+      await prisma.meeting.updateMany({
+        where: { id, NOT: { speakerNames: { has: displayName } } },
+        data: { speakerNames: { push: displayName } }
+      });
+    }
 
     return NextResponse.json({ registered: true });
   } catch (error) {

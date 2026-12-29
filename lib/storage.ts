@@ -232,18 +232,9 @@ export function applyKnownSpeakerLabels(transcript: string, speakerNames: string
     .map((line) => {
       const numberedMatch = line.match(/^(?:Speaker|Participant|User|អ្នកនិយាយ|អ្នកចូលរួម)\s*([0-9០-៩]+)\s*[:：]\s*(.*)$/i);
       if (numberedMatch) {
-        if (names.length !== 1) {
-          const genericLabel = `Speaker ${numberedMatch[1]}`;
-          lastSpeaker = genericLabel;
-          return `${genericLabel}: ${numberedMatch[2].trim()}`;
-        }
-        const speakerIndex = speakerNumberToIndex(numberedMatch[1]);
-        const fallbackIndex = Number.isFinite(speakerIndex)
-          ? ((speakerIndex % names.length) + names.length) % names.length
-          : 0;
-        const speakerName = names[speakerIndex] ?? names[fallbackIndex];
-        lastSpeaker = speakerName;
-        return `${speakerName}: ${numberedMatch[2].trim()}`;
+        const genericLabel = `Speaker ${numberedMatch[1]}`;
+        lastSpeaker = genericLabel;
+        return `${genericLabel}: ${numberedMatch[2].trim()}`;
       }
 
       const leadingLabel = extractLeadingLabel(line);
@@ -260,7 +251,7 @@ export function applyKnownSpeakerLabels(transcript: string, speakerNames: string
         /^(?:Unknown\s+Speaker|Unknown|Speaker|Participant|User|អ្នកនិយាយមិនស្គាល់|អ្នកនិយាយ|អ្នកចូលរួម)\s*[:：]\s*(.*)$/i
       );
       if (unidentifiedMatch) {
-        const speakerName = names.length === 1 ? names[0] : "Unknown Speaker";
+        const speakerName = "Unknown Speaker";
         lastSpeaker = speakerName;
         return `${speakerName}: ${unidentifiedMatch[1].trim()}`;
       }
@@ -269,7 +260,7 @@ export function applyKnownSpeakerLabels(transcript: string, speakerNames: string
       // omits the label anyway, keep the continuation with the previous speaker.
       // With several known speakers, assigning an unlabeled line to the first
       // participant is a name guess, so leave it unknown instead.
-      const speakerName = lastSpeaker || (names.length === 1 ? names[0] : "Unknown Speaker");
+      const speakerName = lastSpeaker || "Unknown Speaker";
       lastSpeaker = speakerName;
       return `${speakerName}: ${line.trim()}`;
     })
@@ -443,11 +434,6 @@ function looksSeverelyTruncated(transcript: string, durationSeconds: number | nu
   // silently presenting a fifth of a meeting as the whole of it.
   const minimumExpectedLength = Math.min(40000, Math.max(120, durationSeconds * 6));
   return length < minimumExpectedLength;
-}
-
-function speakerNumberToIndex(value: string) {
-  const normalized = value.replace(/[០-៩]/g, (digit) => String("០១២៣៤៥៦៧៨៩".indexOf(digit)));
-  return Number(normalized) - 1;
 }
 
 export function forceSingleSpeakerLabel(transcript: string, speakerName: string) {
@@ -1065,7 +1051,7 @@ export async function transcribeAudio(
   ).catch(() => cleanedTranscript);
 
   const cleanedRefinedTranscript = applyKnownSpeakerLabels(
-    addSingleSpeakerLabel(keepTrustedSpeakerLabels(cleanTranscriptionText(refinedTranscript), speakerNames), speakerNames),
+    addSingleSpeakerLabel(keepTrustedSpeakerLabels(cleanTranscriptionText(refinedTranscript), speakerNames), speakerNames, options.singleSpeaker === true),
     speakerNames
   );
   const bestTranscript = chooseBetterSavedTranscript(cleanedTranscript, cleanedRefinedTranscript, normalizedLanguageMode);
@@ -1092,7 +1078,7 @@ async function transcribeAndCleanAudioBuffer(
     singleSpeaker
   );
   return applyKnownSpeakerLabels(
-    addSingleSpeakerLabel(keepTrustedSpeakerLabels(cleanTranscriptionText(rawTranscript), speakerNames), speakerNames),
+    addSingleSpeakerLabel(keepTrustedSpeakerLabels(cleanTranscriptionText(rawTranscript), speakerNames), speakerNames, singleSpeaker),
     speakerNames
   );
 }
@@ -1893,13 +1879,11 @@ function normalizeSpeakerNames(speakerNames: string[]) {
     .slice(0, 100);
 }
 
-function addSingleSpeakerLabel(text: string, speakerNames: string[]) {
+function addSingleSpeakerLabel(text: string, speakerNames: string[], singleSpeakerConfirmed = false) {
   const names = normalizeSpeakerNames(speakerNames);
-  // Only safe to stamp a name onto unlabeled lines when exactly one speaker
-  // is known - with multiple participants there is no way to tell which of
-  // them said an unlabeled line, and guessing the first name in the list
-  // mislabels everyone else's speech as that one person's.
-  if (names.length !== 1 || !text.trim()) return text;
+  // A single saved name does not prove that the whole meeting has one voice.
+  // Only a confirmed participant's isolated microphone track can use it.
+  if (!singleSpeakerConfirmed || names.length !== 1 || !text.trim()) return text;
   const [speakerName] = names;
 
   return text

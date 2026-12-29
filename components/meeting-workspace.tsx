@@ -95,9 +95,10 @@ export async function MeetingWorkspace({
 
   const speakerNames = Array.from(
     new Set(
-      (meeting.transcriptSegments.length
-        ? meeting.transcriptSegments.map((segment) => segment.speakerName ?? "")
-        : meeting.speakerNames ?? [])
+      [
+        ...(meeting.speakerNames ?? []),
+        ...meeting.transcriptSegments.map((segment) => segment.speakerName ?? "")
+      ]
         .map((name) => name.trim())
         .filter((name) => !isPlaceholderParticipantName(name))
     )
