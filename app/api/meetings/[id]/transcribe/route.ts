@@ -139,8 +139,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // audio stays as the fallback when timed track segments are unavailable.
     const shouldUseMixedAudio =
       Boolean(meeting.audioUrl) &&
-      !chronologicalSpeakerSegments.length &&
-      (!participantAudioSegments.length || speakerNames.length > participantAudioSegments.length);
+      (body.fresh || (
+        !chronologicalSpeakerSegments.length &&
+        (!participantAudioSegments.length || speakerNames.length > participantAudioSegments.length)
+      ));
+    if (body.fresh && !meeting.audioUrl && !participantAudioSegments.length) {
+      return NextResponse.json({ error: "The original audio is unavailable for a full recheck. The saved transcript was not changed." }, { status: 422 });
+    }
+    const freshTrackUpdates: Array<{ id: string; text: string }> = [];
+    let freshTrackIncomplete = false;
     let rawTranscript = "";
     // Set when part of a long recording did not transcribe completely -
     // either the budget ran out before every chunk was reached (the tail is
@@ -157,7 +164,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // keep generic labels; AI does not infer an identity from speech.
     const resolveSegmentLabel = createSegmentSpeakerLabelResolver();
 
-    if (chronologicalSpeakerSegments.length) {
+    if (chronologicalSpeakerSegments.length && !body.fresh) {
       rawTranscript = chronologicalSpeakerSegments
         .sort((a, b) => a.startMs - b.startMs || a.segmentIndex - b.segmentIndex)
         .map((segment) => forceSingleSpeakerLabel(segment.text, resolveSegmentLabel(segmentSpeakerName(segment), segment.speakerIdentity)))
@@ -203,7 +210,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       const parts = [];
       for (const segment of participantAudioSegments) {
         const speakerHint = segmentSpeakerName(segment);
-        let text = segment.text.trim();
+        // A full recheck must actually listen to every saved track. Resume
+        // mode alone may reuse completed text to save time and API credits.
+        let text = body.fresh ? "" : segment.text.trim();
         const attemptTimeoutMs = transcriptionBudget(workDeadline);
         if (!text && attemptTimeoutMs >= MINIMUM_ATTEMPT_MS) {
           let incompleteSegment = false;
@@ -225,10 +234,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           // a generic label instead of a placeholder display name.
           if (!incompleteSegment && hasUsableTranscript(text)) {
             text = text.trim();
-            const saved = await prisma.meetingTranscriptSegment.update({ where: { id: segment.id }, data: { text } })
-              .then(() => true).catch(() => false);
-            if (saved) segment.text = text;
+            if (body.fresh) {
+              freshTrackUpdates.push({ id: segment.id, text });
+            } else {
+              const saved = await prisma.meetingTranscriptSegment.update({ where: { id: segment.id }, data: { text } })
+                .then(() => true).catch(() => false);
+              if (saved) segment.text = text;
+            }
           }
+          if (body.fresh && (incompleteSegment || !hasUsableTranscript(text))) freshTrackIncomplete = true;
+        } else if (body.fresh) {
+          freshTrackIncomplete = true;
         }
         const speakerName = resolveSegmentLabel(speakerHint, segment.speakerIdentity);
         parts.push({
@@ -249,6 +265,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             .filter((name) => !isPlaceholderParticipantName(name))
         ])
       ];
+      if (freshTrackIncomplete) {
+        return NextResponse.json({ error: "A saved speaker track could not be fully re-transcribed. The previous transcript is still saved; please try again." }, { status: 422 });
+      }
     } else if (meeting.audioUrl) {
       if (await getStoredAudioSize(meeting.audioUrl) < 1500) {
         return NextResponse.json(
@@ -275,7 +294,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
 
     const completeMixedAudio = shouldUseMixedAudio && hasUsableTranscript(rawTranscript) && !incompleteLongRecording;
-    const skippedPendingSegments = !completeMixedAudio && participantAudioSegments.some((segment) => !segment.text.trim());
+    const skippedPendingSegments = !completeMixedAudio && !body.fresh && participantAudioSegments.some((segment) => !segment.text.trim());
     const refineBudget = workDeadline - Date.now() - FINALIZE_RESERVE_MS;
     if (languageMode !== "km-en" && hasUsableTranscript(rawTranscript) && refineBudget < 5000) {
       throw new Error("Translation needs more time. The recording is saved; please try again.");
@@ -335,7 +354,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     const speakerNamesToSave = sanitizeKnownSpeakerNames(transcriptSpeakerNames).slice(0, 100);
 
-    await prisma.meeting.update({
+    const meetingUpdate = prisma.meeting.update({
       where: { id },
       data: {
         transcript,
@@ -345,6 +364,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         speakerNames: speakerNamesToSave
       }
     });
+    if (freshTrackUpdates.length) {
+      await prisma.$transaction([
+        ...freshTrackUpdates.map(({ id: segmentId, text }) =>
+          prisma.meetingTranscriptSegment.update({ where: { id: segmentId }, data: { text } })
+        ),
+        meetingUpdate
+      ]);
+    } else {
+      await meetingUpdate;
+    }
 
     // The per-window rows only exist to carry a long recording across
     // requests. Once the whole meeting is assembled they are dead weight, and

@@ -51,6 +51,12 @@ export function hasCorruptedEncoding(text: string) {
 export function hasTranscriptionPromptLeakage(text: string) {
   const compact = text.replace(/\s+/g, " ").trim();
   const directLeak = /\bi need to follow (?:these|the) rules\b/i.test(text) ||
+    // A multimodal listener can narrate its inspection of the clip instead
+    // of returning speech. This is especially harmful for quiet recordings:
+    // a fluent claim of "no spoken words" otherwise passes the text checks.
+    /\blet'?s (?:examine|analy[sz]e) the audio(?: content)?\b/i.test(text) ||
+    /\b(?:instrumental music|background music) with no (?:singing|speech|spoken words)\b/i.test(text) ||
+    /\b(?:no singing or spoken words|no spoken words throughout (?:the )?(?:entire )?recording)\b/i.test(text) ||
     /\bthe user has provided (?:a list of )?(?:known )?participants\b/i.test(text) ||
     /\bverbatim transcript of (?:the )?(?:khmer|english|audio|meeting)/i.test(text) ||
     /\btranscript of (?:the )?(?:khmer|english|audio|meeting|provided audio)\b/i.test(text) ||
