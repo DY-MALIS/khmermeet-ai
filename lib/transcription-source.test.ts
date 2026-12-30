@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { shouldTranscribeMixedRecording } from "./transcription-source";
+import { expectedSpeakerTrackCount, shouldTranscribeMixedRecording } from "./transcription-source";
+
+test("counts participants with duplicate display names separately", () => {
+  assert.equal(expectedSpeakerTrackCount({ participantCount: 2 }, 1, 1), 2);
+  assert.equal(expectedSpeakerTrackCount({ participantCount: 2 }, 1, 2), 2);
+});
+
+test("counts late recorded participants beyond the starting roster", () => {
+  assert.equal(expectedSpeakerTrackCount({ participantCount: 1 }, 1, 3), 3);
+});
 
 test("continues saved mixed audio windows even when one participant track exists", () => {
   assert.equal(shouldTranscribeMixedRecording({

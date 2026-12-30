@@ -21,7 +21,7 @@ import { publicAiTranscriptionError } from "@/lib/api-error-messages";
 import { rateLimitResponse } from "@/lib/rate-limit";
 import { recogniseVoiceFromRecording, rememberedVoices } from "@/lib/voice/memory";
 import { chargeAudioUsage } from "@/lib/usage-quota";
-import { shouldTranscribeMixedRecording } from "@/lib/transcription-source";
+import { expectedSpeakerTrackCount, shouldTranscribeMixedRecording } from "@/lib/transcription-source";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -140,15 +140,24 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // audio stays as the fallback when timed track segments are unavailable.
     const hasSavedMixedProgress = Boolean(meeting.audioUrl) &&
       await prisma.meetingAudioChunk.count({ where: { meetingId: id } }).then((count) => count > 0).catch(() => false);
+    const recordedSpeakerCount = new Set(participantAudioSegments.map((segment) => segment.speakerIdentity)).size;
+    const expectedSpeakerCount = expectedSpeakerTrackCount(meeting.smartNote, speakerNames.length, recordedSpeakerCount);
+    const hasChronologicalSpeakerSegments =
+      new Set(chronologicalSpeakerSegments.map((segment) => segment.speakerIdentity)).size >= expectedSpeakerCount;
     const shouldUseMixedAudio = shouldTranscribeMixedRecording({
       hasMixedRecording: Boolean(meeting.audioUrl),
       fresh: body.fresh,
       hasSavedMixedProgress,
-      hasChronologicalSpeakerSegments:
-        new Set(chronologicalSpeakerSegments.map((segment) => segment.speakerIdentity)).size >= Math.max(1, speakerNames.length),
-      participantTrackCount: new Set(participantAudioSegments.map((segment) => segment.speakerIdentity)).size,
-      speakerCount: speakerNames.length
+      hasChronologicalSpeakerSegments,
+      participantTrackCount: recordedSpeakerCount,
+      speakerCount: expectedSpeakerCount
     });
+    if (!meeting.audioUrl && !hasChronologicalSpeakerSegments &&
+      (recordedSpeakerCount > 1 || expectedSpeakerCount > recordedSpeakerCount || chronologicalSpeakerSegments.length > 0)) {
+      return NextResponse.json({
+        error: "The mixed recording is missing and speaker tracks do not cover every participant. The saved words cannot be placed in reliable conversation order; the previous transcript was not changed."
+      }, { status: 422 });
+    }
     if (body.fresh && !meeting.audioUrl && !participantAudioSegments.length) {
       return NextResponse.json({ error: "The original audio is unavailable for a full recheck. The saved transcript was not changed." }, { status: 422 });
     }
