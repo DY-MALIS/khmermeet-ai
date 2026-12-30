@@ -23,6 +23,7 @@ import { recogniseVoiceFromRecording, rememberedVoices } from "@/lib/voice/memor
 import { chargeAudioUsage } from "@/lib/usage-quota";
 import { expectedSpeakerTrackCount, shouldTranscribeMixedRecording } from "@/lib/transcription-source";
 import { attributeMixedSpeakerTurns } from "@/lib/speaker-text-attribution";
+import { mergeParticipantRoster } from "@/lib/participant-roster";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -388,7 +389,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         summary: null,
         language: languageMode,
         status: "transcribed",
-        speakerNames: speakerNamesToSave
+        speakerNames: mergeParticipantRoster(meeting.speakerNames, speakerNamesToSave)
       }
     });
     if (freshTrackUpdates.length) {

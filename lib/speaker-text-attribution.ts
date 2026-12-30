@@ -26,7 +26,10 @@ export function attributeMixedSpeakerTurns(transcript: string, tracks: NamedTrac
     byName.set(name, [...(byName.get(name) ?? []), track.text]);
   }
   const evidence = [...byName]
-    .map(([name, texts]) => ({ name, grams: shingles(spokenCharacters(texts.join("\n"))) }))
+    .map(([name, texts]) => {
+      const characters = spokenCharacters(texts.join("\n"));
+      return { name, normalized: characters.join(""), grams: shingles(characters) };
+    })
     .filter((track) => track.name && track.grams.size >= 8);
   if (!evidence.length) return transcript;
 
@@ -37,6 +40,8 @@ export function attributeMixedSpeakerTurns(transcript: string, tracks: NamedTrac
     // Brief replies and mostly unclear turns cannot identify a voice from
     // text. Keep their original generic label instead of assigning a name.
     if (words.length < 18) return line;
+    const exact = evidence.filter((track) => track.normalized.includes(words.join("")));
+    if (exact.length === 1) return `${turn[1]}${exact[0].name}: ${turn[2]}`;
     const grams = shingles(words);
     if (grams.size < 10) return line;
     const ranked = evidence.map((track) => ({

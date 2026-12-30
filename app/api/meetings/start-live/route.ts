@@ -5,6 +5,7 @@ import { isPlaceholderParticipantName, normalizeTranscriptionLanguageMode } from
 import { listLiveKitParticipantNames } from "@/lib/livekit-egress";
 import { cleanRoomName } from "@/lib/livekit-invite";
 import { requireAudioAllowance, UsageLimitError, VideoAddonRequiredError } from "@/lib/usage-quota";
+import { preferCompleteParticipantRoster } from "@/lib/participant-roster";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 15;
@@ -24,7 +25,9 @@ export async function POST(request: Request) {
     const room = cleanRoomName(body.room);
     if (!room) return NextResponse.json({ error: "Room code is required." }, { status: 400 });
     const liveKitSpeakerNames = room ? await listLiveKitParticipantNames(room).catch(() => []) : [];
-    const speakerNames = normalizeSpeakerNames([...normalizeSpeakerNames(body.speakerNames), ...liveKitSpeakerNames]);
+    const speakerNames = preferCompleteParticipantRoster(
+      normalizeSpeakerNames(body.speakerNames), normalizeSpeakerNames(liveKitSpeakerNames)
+    );
     const participantCount = clampParticipantCount(body.participantCount, speakerNames.length);
 
     await prisma.user.upsert({
@@ -66,13 +69,10 @@ function normalizeSpeakerNames(value: unknown) {
       ? value.split(/[,，\n]/)
       : [];
 
-  return [
-    ...new Set(
-      rawNames
-        .map((name) => (typeof name === "string" ? name.trim() : ""))
-        .filter((name) => name && !isPlaceholderParticipantName(name))
-    )
-  ].slice(0, 100);
+  return rawNames
+    .map((name) => (typeof name === "string" ? name.trim() : ""))
+    .filter((name) => name && !isPlaceholderParticipantName(name))
+    .slice(0, 100);
 }
 
 function clampParticipantCount(value: unknown, fallback: number) {
