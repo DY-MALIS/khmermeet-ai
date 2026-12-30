@@ -14,6 +14,7 @@ import { hasUsableTranscript } from "@/lib/transcript-quality";
 import { rateLimitResponse } from "@/lib/rate-limit";
 import { clampMeetingDurationSeconds } from "@/lib/meeting-duration";
 import { meetingChunkStore } from "@/lib/meeting-audio-chunk-store";
+import { expectedSpeakerTrackCount } from "@/lib/transcription-source";
 
 // Segments are normally transcribed by the client calling
 // transcribe-stored-segment right after it stops recording (see
@@ -125,12 +126,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       )
     ];
     const usableSegmentCount = segments.filter((segment) => segment.text.trim()).length;
+    const recordedSpeakerCount = new Set(segments.filter((segment) => segment.audioUrl).map((segment) => segment.speakerIdentity)).size;
+    const expectedSpeakerCount = expectedSpeakerTrackCount(meeting.smartNote, speakerNames.length, recordedSpeakerCount);
     const hasChronologicalSpeakerSegments = new Set(segments
       .filter((segment) => segment.text.trim() && !segment.audioUrl && segment.endMs > segment.startMs)
       .map((segment) => segment.speakerIdentity)
-    ).size >= Math.max(1, speakerNames.length);
-    const recordedSpeakerCount = new Set(segments.filter((segment) => segment.audioUrl).map((segment) => segment.speakerIdentity)).size;
-    if (!meeting.audioUrl && !hasChronologicalSpeakerSegments && recordedSpeakerCount > 1) {
+    ).size >= expectedSpeakerCount;
+    if (!meeting.audioUrl && !hasChronologicalSpeakerSegments &&
+      (recordedSpeakerCount > 1 || expectedSpeakerCount > recordedSpeakerCount ||
+        segments.some((segment) => segment.text.trim() && !segment.audioUrl))) {
       return NextResponse.json({
         transcript: meeting.transcript ?? "",
         merged: false,
@@ -147,7 +151,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const shouldUseMixedAudio =
       Boolean(meeting.audioUrl) &&
       !hasChronologicalSpeakerSegments &&
-      (speakerNames.length > 1 || usableSegmentCount < 2 || usableSegmentCount < speakerNames.length);
+      (expectedSpeakerCount > 1 || usableSegmentCount < 2 || usableSegmentCount < expectedSpeakerCount);
 
     const mixedAudioBudget = workDeadline - Date.now() - REFINE_RESERVE_MS;
     const canTranscribeMixedAudio = shouldUseMixedAudio && meeting.audioUrl && mixedAudioBudget >= 15000;
@@ -188,7 +192,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           }).catch(() => meeting.transcript ?? "")
         : shouldUseMixedAudio ? meeting.transcript ?? "" : segmentTranscript;
     let transcript = rawTranscript;
-    const partial = incompleteLongRecording || (shouldUseMixedAudio && !completeMixedAudio) || pendingAudioSegments;
+    // A complete mixed recording covers speech even when a guest microphone
+    // upload is absent. Missing per-person tracks must not keep that result
+    // permanently marked partial or prevent its final cleanup pass.
+    const partial = incompleteLongRecording || (shouldUseMixedAudio && !completeMixedAudio) ||
+      (!shouldUseMixedAudio && !hasChronologicalSpeakerSegments && pendingAudioSegments);
     if (shouldUseMixedAudio && !hasUsableTranscript(rawTranscript)) {
       return NextResponse.json({ transcript: "", merged: false, partial: true,
         message: "The mixed recording is saved, but transcription needs another pass. Open the meeting to continue from saved audio progress." });

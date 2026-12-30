@@ -16,3 +16,18 @@ export function shouldTranscribeMixedRecording(options: {
   return !options.hasChronologicalSpeakerSegments &&
     (options.participantTrackCount === 0 || options.speakerCount > options.participantTrackCount);
 }
+
+// Display names are not unique: two people called "Sokha" still have two
+// distinct microphone identities. The starting roster also records people
+// whose track never made it to storage. Neither case may make one timed track
+// look like a complete multi-person conversation.
+export function expectedSpeakerTrackCount(smartNote: unknown, speakerCount: number, recordedIdentities: number) {
+  const note = smartNote && typeof smartNote === "object" && !Array.isArray(smartNote)
+    ? smartNote as Record<string, unknown>
+    : {};
+  const initialCount = Number(note.participantCount);
+  const boundedInitialCount = Number.isSafeInteger(initialCount) && initialCount > 0 && initialCount <= 100
+    ? initialCount
+    : 0;
+  return Math.max(1, boundedInitialCount, speakerCount, recordedIdentities);
+}
