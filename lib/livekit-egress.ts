@@ -60,13 +60,10 @@ function roomServiceClient() {
 
 export async function listLiveKitParticipantNames(room: string) {
   const participants = await roomServiceClient().listParticipants(room);
-  return [
-    ...new Set(
-      participants
-        .map((participant) => (participant.name || participant.identity || "").trim())
-        .filter(Boolean)
-    )
-  ].slice(0, 100);
+  return participants
+    .map((participant) => (participant.name || participant.identity || "").trim())
+    .filter(Boolean)
+    .slice(0, 100);
 }
 
 // Raw headcount, not the deduplicated-by-name list above - two guests can

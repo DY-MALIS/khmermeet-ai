@@ -5,6 +5,7 @@ import { ownerWhere, requireUser } from "@/lib/session";
 import { isPlaceholderParticipantName, normalizeTranscriptionLanguageMode } from "@/lib/storage";
 import { listLiveKitParticipantNames } from "@/lib/livekit-egress";
 import { verifiedStoredAudioUsage } from "@/lib/verified-audio-duration";
+import { mergeParticipantRoster, preferCompleteParticipantRoster } from "@/lib/participant-roster";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -20,14 +21,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const languageMode = normalizeTranscriptionLanguageMode(body.languageMode);
     const room = typeof body.room === "string" ? body.room.trim() : "";
     const liveKitSpeakerNames = room ? await listLiveKitParticipantNames(room).catch(() => []) : [];
-    const speakerNames = normalizeSpeakerNames([...normalizeSpeakerNames(body.speakerNames), ...liveKitSpeakerNames]);
+    const speakerNames = preferCompleteParticipantRoster(
+      normalizeSpeakerNames(body.speakerNames), normalizeSpeakerNames(liveKitSpeakerNames)
+    );
     const meeting = await prisma.meeting.findFirst({ where: { id, ...ownerWhere(user) } });
     if (!meeting) return NextResponse.json({ error: "No meeting found." }, { status: 404 });
     const usage = await verifiedStoredAudioUsage(audioUrl);
     const verifiedDuration = usage.durationSeconds;
-    const nextSpeakerNames = [
-      ...new Set([...(meeting.speakerNames ?? []), ...speakerNames].map((name) => name.trim()).filter(Boolean))
-    ].slice(0, 100);
+    const nextSpeakerNames = mergeParticipantRoster(meeting.speakerNames ?? [], speakerNames);
 
     await prisma.$transaction(async (tx) => {
       // Cached words are tied to the exact saved recording. A replacement
@@ -69,11 +70,8 @@ function normalizeSpeakerNames(value: unknown) {
       ? value.split(/[,，\n]/)
       : [];
 
-  return [
-    ...new Set(
-      rawNames
-        .map((name) => (typeof name === "string" ? name.trim() : ""))
-        .filter((name) => name && !isPlaceholderParticipantName(name))
-    )
-  ].slice(0, 100);
+  return rawNames
+    .map((name) => (typeof name === "string" ? name.trim() : ""))
+    .filter((name) => name && !isPlaceholderParticipantName(name))
+    .slice(0, 100);
 }

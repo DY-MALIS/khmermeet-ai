@@ -16,6 +16,7 @@ import { clampMeetingDurationSeconds } from "@/lib/meeting-duration";
 import { meetingChunkStore } from "@/lib/meeting-audio-chunk-store";
 import { expectedSpeakerTrackCount } from "@/lib/transcription-source";
 import { attributeMixedSpeakerTurns } from "@/lib/speaker-text-attribution";
+import { mergeParticipantRoster } from "@/lib/participant-roster";
 
 // Segments are normally transcribed by the client calling
 // transcribe-stored-segment right after it stops recording (see
@@ -229,9 +230,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       // using the language mode the user picked when recording, set on the
       // meeting when it was created. Forcing "km-en" here discarded that
       // choice and made summary/task generation ignore it downstream.
+      const recordedParticipants = [...new Map(segments
+        .filter((segment) => segment.speakerName && !isPlaceholderParticipantName(segment.speakerName))
+        .map((segment) => [segment.speakerIdentity, segment.speakerName as string])).values()];
       await prisma.meeting.update({
         where: { id },
-        data: { transcript, summary: null, status: "transcribed", duration: duration ?? meeting.duration, speakerNames }
+        data: { transcript, summary: null, status: "transcribed", duration: duration ?? meeting.duration,
+          speakerNames: mergeParticipantRoster(meeting.speakerNames, recordedParticipants) }
       });
       if (completeMixedAudio) {
         await prisma.meetingAudioChunk.deleteMany({ where: { meetingId: id } }).catch(() => undefined);
