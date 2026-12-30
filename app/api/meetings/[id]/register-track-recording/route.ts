@@ -48,6 +48,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!speakerIdentity || !audioUrl) {
       return NextResponse.json({ error: "speakerIdentity, audioUrl, and durationMs are required." }, { status: 400 });
     }
+    const vaultPrefix = "/api/storage/vault/audio/";
+    const encodedPath = audioUrl.startsWith(vaultPrefix) ? audioUrl.slice(vaultPrefix.length) : "";
+    let audioPath = "";
+    try { audioPath = decodeURIComponent(encodedPath); } catch { /* invalid URL encoding */ }
+    if (!audioPath || /[?#\\]/.test(audioPath) || audioPath.split("/").some((part) => !part || part === "." || part === "..")) {
+      return NextResponse.json({ error: "Recording must be stored in the meeting audio vault." }, { status: 400 });
+    }
     if (!Number.isSafeInteger(index) || index < 1 || index > 2_000_000_000) {
       return NextResponse.json({ error: "Invalid recording segment index." }, { status: 400 });
     }
