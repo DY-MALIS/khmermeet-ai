@@ -96,11 +96,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       where: { meetingId: id },
       orderBy: [{ startMs: "asc" }, { segmentIndex: "asc" }, { id: "asc" }]
     });
-    if (!segments.length) {
+    if (!segments.length && !meeting.audioUrl) {
       // Closes out the transient "recording" status (set by
       // /api/meetings/start-live for the client-mesh per-speaker recording
-      // path) even when nobody's audio produced usable speech, so the
-      // meeting doesn't stay stuck accepting track-chunk uploads forever.
+      // path) when neither a participant track nor the mixed backup exists.
+      // When mixed audio was saved, continue below and transcribe it even if
+      // every individual microphone upload failed.
       if (meeting.status === "recording") {
         await prisma.meeting.update({ where: { id }, data: { status: "recorded", duration: duration ?? meeting.duration } });
       }
