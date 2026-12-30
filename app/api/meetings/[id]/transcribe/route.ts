@@ -22,6 +22,7 @@ import { rateLimitResponse } from "@/lib/rate-limit";
 import { recogniseVoiceFromRecording, rememberedVoices } from "@/lib/voice/memory";
 import { chargeAudioUsage } from "@/lib/usage-quota";
 import { expectedSpeakerTrackCount, shouldTranscribeMixedRecording } from "@/lib/transcription-source";
+import { attributeMixedSpeakerTurns } from "@/lib/speaker-text-attribution";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -323,9 +324,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // Save translated text even while some audio windows remain unfinished.
     // The per-window cache retains the original words for the next pass.
     translatingFinalTranscript = languageMode !== "km-en";
+    const namedRawTranscript = shouldUseMixedAudio
+      ? attributeMixedSpeakerTurns(rawTranscript, participantAudioSegments
+          .filter((segment) => segment.text.trim() && segment.speakerName && !isPlaceholderParticipantName(segment.speakerName))
+          .map((segment) => ({ name: segment.speakerName as string, text: segment.text })))
+      : rawTranscript;
     const transcript = spellTranscriptNumberWords((languageMode !== "km-en" || (!incompleteLongRecording && !skippedPendingSegments)) && refineBudget >= 5000
-      ? await refineSavedTranscript(rawTranscript, languageMode, transcriptSpeakerNames, refineBudget)
-      : rawTranscript);
+      ? await refineSavedTranscript(namedRawTranscript, languageMode, speakerNames, refineBudget)
+      : namedRawTranscript);
     const silenceNotice = silentAudioSeconds >= 30
       ? ` The saved recording contains about ${Math.round(Math.min(silentAudioSeconds, meeting.duration || silentAudioSeconds) / 60)} minutes of silence; there are no spoken words to recover from those parts.`
       : "";

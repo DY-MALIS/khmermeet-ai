@@ -15,6 +15,7 @@ import { rateLimitResponse } from "@/lib/rate-limit";
 import { clampMeetingDurationSeconds } from "@/lib/meeting-duration";
 import { meetingChunkStore } from "@/lib/meeting-audio-chunk-store";
 import { expectedSpeakerTrackCount } from "@/lib/transcription-source";
+import { attributeMixedSpeakerTurns } from "@/lib/speaker-text-attribution";
 
 // Segments are normally transcribed by the client calling
 // transcribe-stored-segment right after it stops recording (see
@@ -192,7 +193,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             return text;
           }).catch(() => meeting.transcript ?? "")
         : shouldUseMixedAudio ? meeting.transcript ?? "" : segmentTranscript;
-    let transcript = rawTranscript;
+    // The mixed backup retains conversation order. A participant's own mic
+    // transcript can identify distinctive turns without guessing from the
+    // roster or assuming Speaker 1 means the first person who joined.
+    const namedMixedTranscript = shouldUseMixedAudio
+      ? attributeMixedSpeakerTurns(rawTranscript, segments
+          .filter((segment) => segment.audioUrl && segment.text.trim() && segment.speakerName && !isPlaceholderParticipantName(segment.speakerName))
+          .map((segment) => ({ name: segment.speakerName as string, text: segment.text })))
+      : rawTranscript;
+    let transcript = namedMixedTranscript;
     // A complete mixed recording covers speech even when a guest microphone
     // upload is absent. Missing per-person tracks must not keep that result
     // permanently marked partial or prevent its final cleanup pass.
@@ -214,8 +223,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         throw new Error("Translation needs more time. The recording is saved; please try again.");
       }
       transcript = !partial && refineBudget >= 5000
-        ? await refineSavedTranscript(rawTranscript, languageMode, shouldUseMixedAudio ? [] : speakerNames, refineBudget)
-        : rawTranscript;
+        ? await refineSavedTranscript(namedMixedTranscript, languageMode, speakerNames, refineBudget)
+        : namedMixedTranscript;
       // Don't overwrite `language` here: segments were already transcribed
       // using the language mode the user picked when recording, set on the
       // meeting when it was created. Forcing "km-en" here discarded that
