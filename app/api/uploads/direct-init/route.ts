@@ -9,7 +9,7 @@ import {
 } from "@/lib/storage";
 import { AUDIO_PART_BYTES, MAX_DIRECT_AUDIO_BYTES } from "@/lib/chunked-audio";
 import { prisma } from "@/lib/prisma";
-import { getOptionalUser, isAdminEmail } from "@/lib/session";
+import { getOptionalUser } from "@/lib/session";
 import { verifyMeetingInviteToken } from "@/lib/livekit-invite";
 import { isRecentLiveMeeting } from "@/lib/meeting-duration";
 
@@ -39,7 +39,7 @@ async function authorizeDirectUpload(body: Record<string, unknown>) {
   if (!meeting || !isRecentLiveMeeting(meeting)) {
     return NextResponse.json({ error: "No live recording found for this upload." }, { status: 404 });
   }
-  const hasOwnerAccess = Boolean(user) && (meeting.createdById === user?.id || isAdminEmail(user?.email));
+  const hasOwnerAccess = user?.id === meeting.createdById;
   if (!hasOwnerAccess && !verifyMeetingInviteToken(meeting.smartNote, body.room, body.inviteToken)) {
     return NextResponse.json({ error: "Invite link is required to upload this recording." }, { status: 401 });
   }

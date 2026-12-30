@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isPlaceholderParticipantName, normalizeTranscriptionLanguageMode } from "@/lib/storage";
-import { clampMeetingDurationMs, isRecentLiveMeeting } from "@/lib/meeting-duration";
+import { clampMeetingDurationMs, isRecentLiveMeeting, MAX_MEETING_DURATION_MS } from "@/lib/meeting-duration";
 import { getOptionalUser } from "@/lib/session";
 import { verifyMeetingInviteToken } from "@/lib/livekit-invite";
 import { verifyGuestTrackIdentity } from "@/lib/livekit-track-authorization";
@@ -10,15 +10,14 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 15;
 
 // Client-mesh per-speaker recording: each participant's own browser
-// records only its own microphone as one continuous file for the whole
-// call (no restarts - explicit user request, see livekit-call-room.tsx),
-// then uploads it directly to Supabase Storage (bypassing this server
+// records only its own microphone as one continuous file per connection.
+// Rejoining during a recording produces another timed segment,
+// then uploads it directly to object storage (bypassing this server
 // entirely for the actual bytes - see lib/client/direct-upload.ts) and
 // calls this route just to register that upload against the meeting. No
 // AI call happens here; transcription is a separate, later step
-// (transcribe-stored-segment). Same permissive ownership model as the
-// rest of this recording flow - any participant handed this live meetingId
-// can register their own recording, including no-email guests.
+// (transcribe-stored-segment). No-account guests can register their own
+// recording only with a valid invite and signed participant token.
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
@@ -44,8 +43,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const speakerName = hasOwnerAccess ? String(body.speakerName ?? "").trim() : guestIdentity?.name ?? "";
     const audioUrl = String(body.audioUrl ?? "").trim();
     const durationMs = clampMeetingDurationMs(body.durationMs);
+    const index = body.index === undefined ? 1 : Number(body.index);
+    const startMs = clampMeetingDurationMs(body.startMs ?? 0);
     if (!speakerIdentity || !audioUrl) {
       return NextResponse.json({ error: "speakerIdentity, audioUrl, and durationMs are required." }, { status: 400 });
+    }
+    const vaultPrefix = "/api/storage/vault/audio/";
+    const encodedPath = audioUrl.startsWith(vaultPrefix) ? audioUrl.slice(vaultPrefix.length) : "";
+    let audioPath = "";
+    try { audioPath = decodeURIComponent(encodedPath); } catch { /* invalid URL encoding */ }
+    if (!audioPath || /[?#\\]/.test(audioPath) || audioPath.split("/").some((part) => !part || part === "." || part === "..")) {
+      return NextResponse.json({ error: "Recording must be stored in the meeting audio vault." }, { status: 400 });
+    }
+    if (!Number.isSafeInteger(index) || index < 1 || index > 2_000_000_000) {
+      return NextResponse.json({ error: "Invalid recording segment index." }, { status: 400 });
     }
     const languageMode = normalizeTranscriptionLanguageMode(body.languageMode);
     const displayName = speakerName || speakerIdentity;
@@ -61,21 +72,21 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // A network retry with the same uploaded file must keep any transcription
     // already saved for it. A different upload replaces the prior recording.
     const previous = await prisma.meetingTranscriptSegment.findFirst({
-      where: { meetingId: id, speakerIdentity, segmentIndex: 1 },
+      where: { meetingId: id, speakerIdentity, segmentIndex: index },
       select: { audioUrl: true }
     });
     if (previous?.audioUrl === audioUrl) return NextResponse.json({ registered: true, alreadyDone: true });
     await prisma.meetingTranscriptSegment.deleteMany({
-      where: { meetingId: id, speakerIdentity, segmentIndex: 1 }
+      where: { meetingId: id, speakerIdentity, segmentIndex: index }
     });
     await prisma.meetingTranscriptSegment.create({
       data: {
         meetingId: id,
         speakerIdentity,
         speakerName: displayName,
-        segmentIndex: 1,
-        startMs: 0,
-        endMs: Math.round(durationMs),
+        segmentIndex: index,
+        startMs: Math.round(startMs),
+        endMs: Math.round(Math.min(MAX_MEETING_DURATION_MS, startMs + durationMs)),
         text: "",
         audioUrl,
         languageMode

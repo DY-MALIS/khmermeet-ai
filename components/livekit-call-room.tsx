@@ -1167,6 +1167,8 @@ function LiveKitMeetingAgent({
   const trackChunksRef = useRef<Blob[]>([]);
   const trackMeetingIdRef = useRef("");
   const trackRecordingStartedAtRef = useRef(0);
+  const trackAudioStartedAtRef = useRef(0);
+  const trackSegmentIndexRef = useRef(1);
   const trackLanguageModeRef = useRef<"km" | "en" | "km-en">("km-en");
   const trackStartRequestRef = useRef(0);
   const pendingLocalRecordingRef = useRef<{
@@ -1319,7 +1321,9 @@ function LiveKitMeetingAgent({
       }
       if (message.type === "khmermeet-participant-name") {
         const identity = message.identity.trim();
-        const name = message.name.trim();
+        // LiveKit supplies the name from the server-signed join token. A data
+        // message may announce it, but must not override that verified roster.
+        const name = participant?.name?.trim() || message.name.trim();
         if (!identity || !name || participant?.identity !== identity) return;
         rememberSpeakerName(identity, name);
       } else if (message.type === "khmermeet-participant-name-request") {
@@ -1341,8 +1345,31 @@ function LiveKitMeetingAgent({
     }
 
     room.on(RoomEvent.DataReceived, handleData);
+    const handleDisconnected = () => {
+      // Save the audio captured before a leave or network drop. Otherwise
+      // unmounting this room discards both the guest track and the host's
+      // mixed backup. A later rejoin starts a separate track segment.
+      const activeRecording = serverRecordingRef.current;
+      if (activeRecording && serverMixedRecorderRef.current) {
+        serverRecordingRef.current = null;
+        const durationMs = clampMeetingDurationMs(Date.now() - activeRecording.recordingStartedAt);
+        void (async () => {
+          const [localTrack, mixedAudioUrl] = await Promise.all([
+            stopLocalTrackRecording(false),
+            stopServerMixedBackup(activeRecording.meetingId, trackLanguageModeRef.current, durationMs)
+          ]);
+          if (!mixedAudioUrl) return;
+          await localTrack?.transcription;
+          await finalizeServerRecording(activeRecording.meetingId, clampMeetingDurationSeconds(durationMs / 1000));
+        })();
+      } else {
+        void stopLocalTrackRecording(false);
+      }
+    };
+    room.on(RoomEvent.Disconnected, handleDisconnected);
     return () => {
       room.off(RoomEvent.DataReceived, handleData);
+      room.off(RoomEvent.Disconnected, handleDisconnected);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room]);
@@ -1713,9 +1740,9 @@ function LiveKitMeetingAgent({
   }
 
   // Records only this participant's own microphone track (never the mixed
-  // room audio) as ONE continuous file for the whole call - no restarts, no
-  // gaps (explicit user request: capture start-to-finish in one take, only
-  // process it afterward). `media.start(timeslice)` just controls how often
+  // room audio) as one continuous file for this connection. A disconnect
+  // saves it; a rejoin records a new file with its own start offset.
+  // `media.start(timeslice)` just controls how often
   // ondataavailable hands over the buffer so memory doesn't pile up as one
   // giant pending chunk - every piece still belongs to the same recording
   // session and is only joined into a single Blob once, in stopLocalTrackRecorder.
@@ -1734,6 +1761,8 @@ function LiveKitMeetingAgent({
     };
     trackSegmentRecorderRef.current = media;
     media.start(5000);
+    trackAudioStartedAtRef.current = Date.now();
+    trackSegmentIndexRef.current = 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 2_000_000_000);
   }
 
   // Resolves once the recorder has fully stopped, with the single Blob for
@@ -1769,7 +1798,9 @@ function LiveKitMeetingAgent({
     meetingId: string,
     blob: Blob,
     languageMode: "km" | "en" | "km-en",
-    durationMs: number
+    durationMs: number,
+    startMs: number,
+    index: number
   ) {
     const identity = room.localParticipant.identity;
     const name =
@@ -1793,6 +1824,8 @@ function LiveKitMeetingAgent({
           speakerName: name,
           audioUrl,
           durationMs,
+          startMs,
+          index,
           languageMode,
           room: recordingRoom,
           inviteToken,
@@ -1861,14 +1894,16 @@ function LiveKitMeetingAgent({
     if (!trackSegmentingRef.current && !trackSegmentRecorderRef.current) return;
     const meetingId = trackMeetingIdRef.current;
     const languageMode = trackLanguageModeRef.current;
-    const durationMs = clampMeetingDurationMs(Date.now() - trackRecordingStartedAtRef.current);
+    const durationMs = clampMeetingDurationMs(Date.now() - trackAudioStartedAtRef.current);
+    const startMs = clampMeetingDurationMs(trackAudioStartedAtRef.current - trackRecordingStartedAtRef.current);
+    const index = trackSegmentIndexRef.current;
     const mimeType = getRecorderMimeType();
     trackMeetingIdRef.current = "";
 
     const blob = await stopLocalTrackRecorder(mimeType);
     if (!blob || !meetingId) return;
 
-    const registered = await uploadAndRegisterTrackRecording(meetingId, blob, languageMode, durationMs);
+    const registered = await uploadAndRegisterTrackRecording(meetingId, blob, languageMode, durationMs, startMs, index);
     if (!registered) return;
 
     // Transcription happens now, after the call has fully ended - never
@@ -1878,7 +1913,7 @@ function LiveKitMeetingAgent({
     const transcription = fetch(`/api/meetings/${meetingId}/transcribe-stored-segment`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ speakerIdentity: room.localParticipant.identity, index: 1, room: recordingRoom, inviteToken, livekitToken })
+      body: JSON.stringify({ speakerIdentity: room.localParticipant.identity, index, room: recordingRoom, inviteToken, livekitToken })
     }).then(() => undefined).catch(() => undefined);
     // The owner can upload the mixed backup while this request is running.
     // Final merging still waits for this transcription in the background.
@@ -1998,6 +2033,7 @@ function LiveKitMeetingAgent({
       await room.localParticipant
         .publishData(new TextEncoder().encode(JSON.stringify(stopSignal)), { reliable: true })
         .catch(() => undefined);
+      serverRecordingRef.current = null;
       // These two uploads are independent (separate recorders, separate
       // blobs, separate API calls) - running them in parallel instead of
       // one after the other roughly halves how long Stop stays blocked
