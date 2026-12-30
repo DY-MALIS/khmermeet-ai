@@ -13,15 +13,14 @@ import {
 import { hasUsableTranscript } from "@/lib/transcript-quality";
 import { rateLimitResponse } from "@/lib/rate-limit";
 import { clampMeetingDurationSeconds } from "@/lib/meeting-duration";
+import { meetingChunkStore } from "@/lib/meeting-audio-chunk-store";
 
 // Segments are normally transcribed by the client calling
 // transcribe-stored-segment right after it stops recording (see
 // stopLocalTrackRecording in livekit-call-room.tsx) - this only catches
 // stragglers left behind if that didn't finish (a tab closed early, a
-// flaky request). Each participant now has at most one stored recording
-// (one continuous file for the whole call, no restarts), so this is a
-// handful of large-file transcriptions at most, not hundreds of small
-// ones - still time-boxed so a meeting with several leftover recordings
+// flaky request). A rejoin can produce another timed recording for the same
+// participant. This pass stays time-boxed so leftover recordings
 // doesn't risk the same kind of timeout this route was fixed for earlier.
 async function catchUpPendingSegments(
   segments: Array<{ id: string; text: string; audioUrl: string | null; languageMode: string | null; speakerName: string | null; speakerIdentity: string }>,
@@ -126,11 +125,21 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       )
     ];
     const usableSegmentCount = segments.filter((segment) => segment.text.trim()).length;
-    const hasChronologicalSpeakerSegments = segments.some(
-      (segment) => segment.text.trim() && !segment.audioUrl && segment.endMs > segment.startMs
-    );
-    // Per-speaker stored recordings are each full-call files starting at
-    // 0ms; appending them would group one speaker's whole call before the
+    const hasChronologicalSpeakerSegments = new Set(segments
+      .filter((segment) => segment.text.trim() && !segment.audioUrl && segment.endMs > segment.startMs)
+      .map((segment) => segment.speakerIdentity)
+    ).size >= Math.max(1, speakerNames.length);
+    const recordedSpeakerCount = new Set(segments.filter((segment) => segment.audioUrl).map((segment) => segment.speakerIdentity)).size;
+    if (!meeting.audioUrl && !hasChronologicalSpeakerSegments && recordedSpeakerCount > 1) {
+      return NextResponse.json({
+        transcript: meeting.transcript ?? "",
+        merged: false,
+        partial: true,
+        message: "Speaker recordings overlap, and the mixed recording is missing. Their words cannot be placed in conversation order."
+      });
+    }
+    // Per-speaker stored recordings can overlap in time; appending them would
+    // group one speaker's whole connected stretch before the
     // next. LiveKit server track segments are already sliced by time and
     // carry the registered participant name, so they are the preferred
     // source. The mixed backup is only the fallback when those timed
@@ -151,6 +160,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // the response says so rather than presenting it as the whole call.
     let incompleteLongRecording = false;
     let completeMixedAudio = false;
+    const segmentTranscript = segments
+      .filter((segment) => segment.text.trim())
+      .map((segment) => forceSingleSpeakerLabel(segment.text, resolveSegmentLabel(segment.speakerName, segment.speakerIdentity)))
+      .join("\n");
     const rawTranscript =
       canTranscribeMixedAudio && meeting.audioUrl
         ? await transcribeStoredTrackRecording(
@@ -163,6 +176,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
               // meeting roster.
               speakerNames: [],
               singleSpeaker: false,
+              durationSeconds: duration ?? meeting.duration,
+              chunkStore: meetingChunkStore(id),
               onIncomplete: () => {
                 incompleteLongRecording = true;
               }
@@ -170,18 +185,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           ).then((text) => {
             completeMixedAudio = !incompleteLongRecording && hasUsableTranscript(text);
             return text;
-          }).catch(() =>
-            segments
-              .filter((segment) => segment.text.trim())
-              .map((segment) => forceSingleSpeakerLabel(segment.text, resolveSegmentLabel(segment.speakerName, segment.speakerIdentity)))
-              .join("\n")
-          )
-        : segments
-            .filter((segment) => segment.text.trim())
-            .map((segment) => forceSingleSpeakerLabel(segment.text, resolveSegmentLabel(segment.speakerName, segment.speakerIdentity)))
-            .join("\n");
+          }).catch(() => meeting.transcript ?? "")
+        : shouldUseMixedAudio ? meeting.transcript ?? "" : segmentTranscript;
     let transcript = rawTranscript;
-    const partial = incompleteLongRecording || (pendingAudioSegments && !completeMixedAudio);
+    const partial = incompleteLongRecording || (shouldUseMixedAudio && !completeMixedAudio) || pendingAudioSegments;
+    if (shouldUseMixedAudio && !hasUsableTranscript(rawTranscript)) {
+      return NextResponse.json({ transcript: "", merged: false, partial: true,
+        message: "The mixed recording is saved, but transcription needs another pass. Open the meeting to continue from saved audio progress." });
+    }
     if (hasUsableTranscript(rawTranscript)) {
       // Each segment was transcribed live (mode:"live"), which skips the
       // refine/cleanup pass for latency - raw Khmer STT output comes back
@@ -204,6 +215,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         where: { id },
         data: { transcript, summary: null, status: "transcribed", duration: duration ?? meeting.duration, speakerNames }
       });
+      if (completeMixedAudio) {
+        await prisma.meetingAudioChunk.deleteMany({ where: { meetingId: id } }).catch(() => undefined);
+      }
     }
 
     revalidatePath("/transcripts");

@@ -9,8 +9,8 @@ import { isRecentLiveMeeting } from "@/lib/meeting-duration";
 import { verifyGuestTrackIdentity } from "@/lib/livekit-track-authorization";
 
 export const dynamic = "force-dynamic";
-// A participant's stored recording is one continuous file for the whole
-// call (no restarts - see register-track-recording).
+// A participant's stored recording is one continuous file per connected
+// stretch of the call (see register-track-recording).
 // transcribeStoredTrackRecording splits anything over OpenRouter's ~24MB
 // ceiling into a few pieces and transcribes them in parallel, so total
 // time is close to one piece's time, not the sum - 240s leaves real

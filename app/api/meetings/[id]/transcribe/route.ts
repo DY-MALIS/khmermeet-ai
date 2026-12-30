@@ -12,7 +12,7 @@ import {
   sanitizeKnownSpeakerNames,
   transcribeStoredTrackRecording
 } from "@/lib/storage";
-import type { StoredChunkTranscripts } from "@/lib/storage";
+import { meetingChunkStore } from "@/lib/meeting-audio-chunk-store";
 import { hasUsableTranscript } from "@/lib/transcript-quality";
 import { spellTranscriptNumberWords } from "@/lib/transcript-number-words";
 import { assembleSavedAudioChunks } from "@/lib/transcript-progress";
@@ -144,8 +144,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       hasMixedRecording: Boolean(meeting.audioUrl),
       fresh: body.fresh,
       hasSavedMixedProgress,
-      hasChronologicalSpeakerSegments: chronologicalSpeakerSegments.length > 0,
-      participantTrackCount: participantAudioSegments.length,
+      hasChronologicalSpeakerSegments:
+        new Set(chronologicalSpeakerSegments.map((segment) => segment.speakerIdentity)).size >= Math.max(1, speakerNames.length),
+      participantTrackCount: new Set(participantAudioSegments.map((segment) => segment.speakerIdentity)).size,
       speakerCount: speakerNames.length
     });
     if (body.fresh && !meeting.audioUrl && !participantAudioSegments.length) {
@@ -481,32 +482,6 @@ async function savedChunkProgress(meetingId: string) {
     select: { chunkIndex: true, totalChunks: true, text: true }
   });
   return assembleSavedAudioChunks(rows);
-}
-
-// Keeps finished windows of a long recording between requests, so pressing
-// the button again continues instead of starting over. Every call is wrapped
-// by the caller in a catch: if the table is not there yet the whole thing
-// simply degrades to the old restart-from-zero behaviour rather than failing
-// the transcription.
-function meetingChunkStore(meetingId: string): StoredChunkTranscripts {
-  return {
-    load: async (totalChunks: number) => {
-      const rows = await prisma.meetingAudioChunk.findMany({
-        where: { meetingId, totalChunks },
-        select: { chunkIndex: true, text: true }
-      });
-      const stored: Record<number, string> = {};
-      for (const row of rows) stored[row.chunkIndex] = row.text;
-      return stored;
-    },
-    save: async (chunkIndex: number, totalChunks: number, text: string) => {
-      await prisma.meetingAudioChunk.upsert({
-        where: { meetingId_chunkIndex: { meetingId, chunkIndex } },
-        create: { meetingId, chunkIndex, totalChunks, text },
-        update: { totalChunks, text }
-      });
-    }
-  };
 }
 
 function transcriptionBudget(workDeadline: number) {
