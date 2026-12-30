@@ -59,7 +59,7 @@ export async function POST(request: Request) {
     }
     if (user && !isInvitedGuest) {
       const quota = await requireAudioAllowance(user.id, "live");
-      // The video add-on caps a room at 5 people; Unlimited accounts are
+      // The video add-on caps a room at 100 people; Unlimited accounts are
       // exempt from every cap, same as their other quota checks.
       if (quota.plan !== "unlimited") {
         const participantCount = await countLiveKitParticipants(room, identity);
